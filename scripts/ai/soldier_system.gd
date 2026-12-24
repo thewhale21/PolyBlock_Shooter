@@ -65,6 +65,7 @@ func populate() -> void:
 			var role: Dictionary = battle.arsenal.roles[i % battle.arsenal.roles.size()]
 			s.role = str(role["id"])
 			s.role_weapon = str(role["weapon"])
+			s.role_second = str(role.get("second", "pistol"))
 			s.role_grenades = int(role["grenades"])
 			s.squad = squad
 			s.slot = squad.members.size()
@@ -108,6 +109,10 @@ func spawn(s: Soldier, where: Vector3) -> void:
 	s.stuck_time = 0.0
 	s.last_progress_pos = where
 	s.next_think = battle.now + battle.rng.randf() * 0.3
+	s.vehicle = null
+	s.sheltered = false
+	s.board = null
+	s.rocket_target = null
 	s.leave_cover()
 	s.clear_path()
 	spawned.emit(s)
@@ -121,7 +126,7 @@ func spawn_position(team: int, near_to: Vector3) -> Vector3:
 		if p.team != team or p.enemies_of(team) > 0:
 			continue
 		var d: float = Squad.flat_distance(p.pos, near_to)
-		if d < best_d and not enemy_within(team, p.pos, 55.0):
+		if d < best_d and not enemy_within(team, p.pos, 55.0) and not battle.vehicles.enemy_near(team, p.pos, 60.0):
 			best_d = d
 			best = p.pos
 	return scatter_spawn(best)
@@ -146,7 +151,7 @@ func enemy_within(team: int, where: Vector3, radius: float) -> bool:
 func rebuild_hash() -> void:
 	_hash.clear()
 	for s in all:
-		if not s.alive:
+		if not s.alive or s.sheltered:
 			continue
 		var key: Vector2i = Vector2i(int(floorf(s.pos.x / HASH_CELL)), int(floorf(s.pos.z / HASH_CELL)))
 		if _hash.has(key):
@@ -186,7 +191,7 @@ func tick(dt: float) -> void:
 		s.suppression = maxf(0.0, s.suppression - dt * 0.28)
 		if battle.now - s.last_hurt > 7.0 and s.health < 100.0:
 			s.health = minf(100.0, s.health + dt * 9.0)
-		if s.is_player:
+		if s.is_player or s.vehicle != null:
 			continue
 		if battle.now >= s.next_think:
 			var near: bool = Squad.flat_distance(s.pos, focus) < 140.0
@@ -197,7 +202,8 @@ func tick(dt: float) -> void:
 		if s.id % 2 == _parity:
 			var t1: int = Time.get_ticks_usec()
 			var step: float = dt * 2.0
-			s.weapon().tick(step)
+			for w in s.weapons:
+				w.tick(step)
 			brain.act(s, step)
 			_move(s, step)
 			usec_move += Time.get_ticks_usec() - t1
@@ -207,11 +213,21 @@ func tick(dt: float) -> void:
 
 
 func _respawn_ai(s: Soldier) -> void:
-	give_kit(s, [s.role_weapon, "pistol"], s.role_grenades)
+	give_kit(s, [s.role_weapon, s.role_second], s.role_grenades)
+	if battle.vehicles.claim_for(s):
+		spawn_into_claim(s)
+		return
 	var near_to: Vector3 = s.squad.center
 	if s.squad.point != null:
 		near_to = s.squad.point.pos
 	spawn(s, spawn_position(s.team, near_to))
+
+
+## Spawning clears the claim, so it is put back afterwards.
+func spawn_into_claim(s: Soldier) -> void:
+	var v: Vehicle = s.board
+	spawn(s, scatter_spawn(battle.base_position(s.team)))
+	s.board = v
 
 
 # --- Movement ------------------------------------------------------------------
@@ -285,7 +301,7 @@ func _move(s: Soldier, dt: float) -> void:
 func fire(s: Soldier, from: Vector3, dir: Vector3, spread: float) -> void:
 	s.weapon().consume()
 	s.last_fired = battle.now
-	battle.projectiles.fire(s, from, dir, spread)
+	battle.projectiles.launch(s, s.weapon().def, from, dir, spread)
 	shot.emit(s, from, s.weapon().def)
 
 
@@ -316,6 +332,7 @@ func _kill(s: Soldier, attacker: Soldier, label: String, headshot: bool, shove: 
 	s.alive = false
 	s.health = 0.0
 	s.deaths += 1
+	battle.vehicles.vacate(s)
 	s.leave_cover()
 	s.clear_path()
 	s.target = null

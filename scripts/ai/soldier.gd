@@ -51,6 +51,17 @@ var cover: CoverPoint = null
 var next_cover_search: float = 0.0
 var next_grenade: float = 0.0
 
+# Vehicles
+var vehicle: Vehicle = null
+var seat: int = 0
+## Inside armour or a cab: cannot be seen or hit until the vehicle is destroyed.
+var sheltered: bool = false
+var board: Vehicle = null
+var board_seat: int = 0
+var rocket_target: Vehicle = null
+var rocket_since: float = 0.0
+var role_second: String = "pistol"
+
 # Movement
 var path: PackedVector2Array = PackedVector2Array()
 var path_index: int = 0

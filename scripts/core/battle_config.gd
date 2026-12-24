@@ -12,6 +12,8 @@ var map_path: String = "res://data/maps/harrow_valley.json"
 var soldiers_per_side: int = 48
 var squad_size: int = 6
 var difficulty: int = 1
+## Which vehicle types appear, by id in data/vehicles.json.
+var vehicles: Dictionary = {"car": true, "truck": true, "apc": true, "tank": true}
 var tickets: int = 400
 var time_limit: float = 1200.0
 var respawn_delay: float = 8.0

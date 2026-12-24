@@ -35,6 +35,8 @@ func setup(owner_battle: Battle) -> void:
 		ui.append(u)
 	battle.soldiers.shot.connect(_on_shot)
 	battle.projectiles.exploded.connect(_on_exploded)
+	battle.vehicles.gun_fired.connect(_on_gun_fired)
+	battle.vehicles.destroyed.connect(_on_destroyed)
 
 
 ## Decaying low-passed noise mixed with a falling tone.
@@ -84,3 +86,36 @@ func _on_shot(shooter: Soldier, muzzle: Vector3, def: WeaponDef) -> void:
 
 func _on_exploded(where: Vector3, _radius: float) -> void:
 	play_at(boom_wave, where, 1.0, 8.0)
+
+
+func _on_gun_fired(_v: Vehicle, muzzle: Vector3, _dir: Vector3, def: WeaponDef) -> void:
+	if muzzle.distance_to(battle.focus) > 320.0:
+		return
+	if def.blast > 4.0:
+		play_at(boom_wave, muzzle, 1.7, 6.0)
+	else:
+		play_at(shot_wave, muzzle, def.pitch, 3.0)
+
+
+func _on_destroyed(v: Vehicle) -> void:
+	play_at(boom_wave, v.center(), 0.75, 12.0)
+
+
+## A short seamless rumble, looped by each vehicle at a pitch that follows its speed.
+static func engine_wave() -> AudioStreamWAV:
+	var count: int = 4410
+	var data: PackedByteArray = PackedByteArray()
+	data.resize(count * 2)
+	for i in range(count):
+		var t: float = float(i) / float(RATE)
+		# Whole cycles over 0.2 s, so the loop point is silent.
+		var level: float = sin(TAU * 40.0 * t) * 0.45 + sin(TAU * 80.0 * t + 0.7) * 0.25 + sin(TAU * 125.0 * t) * 0.15 + signf(sin(TAU * 20.0 * t)) * 0.08
+		data.encode_s16(i * 2, int(level * 20000.0))
+	var wave: AudioStreamWAV = AudioStreamWAV.new()
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate = RATE
+	wave.data = data
+	wave.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wave.loop_begin = 0
+	wave.loop_end = count
+	return wave

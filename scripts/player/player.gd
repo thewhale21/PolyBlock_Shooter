@@ -29,13 +29,17 @@ var step_phase: float = 0.0
 var grenade_wait: float = 0.0
 var prev_position: Vector3 = Vector3.ZERO
 
+## Vehicle the player could enter right now, for the HUD prompt.
+var nearby: Vehicle = null
+var camera_reach: float = 9.0
+
 
 func setup(owner_battle: Battle, owner_sound: Sound) -> void:
 	battle = owner_battle
 	sound = owner_sound
 	soldier = battle.soldiers.player
 	collision_layer = 2
-	collision_mask = Battle.WORLD_LAYER
+	collision_mask = Battle.WORLD_LAYER | VehicleView.HULL_LAYER
 	floor_max_angle = deg_to_rad(55.0)
 	floor_snap_length = 0.4
 	capsule = CapsuleShape3D.new()
@@ -54,7 +58,8 @@ func setup(owner_battle: Battle, owner_sound: Sound) -> void:
 	gun = Node3D.new()
 	camera.add_child(gun)
 	for id in battle.arsenal.order:
-		_build_gun(battle.arsenal.weapons[id])
+		if battle.arsenal.weapons[id].slot != "vehicle":
+			_build_gun(battle.arsenal.weapons[id])
 	visible = false
 
 
@@ -64,6 +69,7 @@ func deploy(where: Vector3, primary: String) -> void:
 	global_position = where + Vector3(0.0, 0.15, 0.0)
 	prev_position = global_position
 	velocity = Vector3.ZERO
+	collider.disabled = false
 	look_yaw = soldier.yaw
 	look_pitch = 0.0
 	kick = 0.0
@@ -86,6 +92,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		var scale_by_zoom: float = camera.fov / BASE_FOV
 		look_yaw = wrapf(look_yaw - motion.relative.x * SENSITIVITY * scale_by_zoom, -PI, PI)
 		look_pitch = clampf(look_pitch - motion.relative.y * SENSITIVITY * scale_by_zoom, -1.5, 1.5)
+	elif event.is_action_pressed("use"):
+		_use_vehicle()
+	elif soldier.vehicle != null:
+		if event.is_action_pressed("swap"):
+			battle.vehicles.swap_seat(soldier)
+			sound.play_ui(sound.click_wave, 0.8, -8.0)
 	elif event.is_action_pressed("weapon_1"):
 		_switch(0)
 	elif event.is_action_pressed("weapon_2"):
@@ -125,6 +137,10 @@ func _physics_process(delta: float) -> void:
 	if not is_active() or battle.rules.over:
 		return
 	prev_position = global_position
+	if soldier.vehicle != null:
+		_operate_vehicle(delta)
+		return
+	nearby = battle.vehicles.usable_near(soldier, 2.2)
 	var crouching: bool = Input.is_action_pressed("crouch") or Input.is_action_pressed("crouch_alt")
 	if soldier.crouching and not crouching and _ceiling_blocks():
 		crouching = true
@@ -164,6 +180,105 @@ func _physics_process(delta: float) -> void:
 	grenade_wait = maxf(0.0, grenade_wait - delta)
 	_handle_fire(sprinting)
 	_handle_resupply()
+
+
+# --- Vehicles --------------------------------------------------------------------
+
+func _use_vehicle() -> void:
+	if battle.rules.over:
+		return
+	if soldier.vehicle != null:
+		var speed: float = absf(soldier.vehicle.speed)
+		if speed > 6.0:
+			return
+		look_pitch = 0.0
+		battle.vehicles.leave(soldier)
+		global_position = soldier.pos + Vector3(0.0, 0.2, 0.0)
+		prev_position = global_position
+		velocity = Vector3.ZERO
+		eye_height = 1.62
+		collider.disabled = false
+		ads = 0.0
+		_show_gun()
+	else:
+		var v: Vehicle = battle.vehicles.usable_near(soldier, 2.2)
+		if v == null:
+			return
+		var seat: int = v.crew.find(null)
+		if v.claims[seat] != null:
+			battle.vehicles.cancel_claim(v.claims[seat])
+		battle.vehicles.enter(soldier, v, seat)
+		look_yaw = v.yaw
+		look_pitch = -0.1
+		collider.disabled = true
+		nearby = null
+		ads = 0.0
+	sound.play_ui(sound.click_wave, 0.5, -6.0)
+
+
+## The gun this player is working, or null in a passenger seat.
+func mounted_gun() -> VehicleGun:
+	if soldier.vehicle == null:
+		return null
+	for g in soldier.vehicle.guns:
+		if battle.vehicles.operator_of(soldier.vehicle, g) == soldier:
+			return g
+	return null
+
+
+func _operate_vehicle(delta: float) -> void:
+	var v: Vehicle = soldier.vehicle
+	var active: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if soldier.seat == 0:
+		var drive: float = Input.get_axis("back", "forward") if active else 0.0
+		var turn: float = Input.get_axis("right", "left") if active else 0.0
+		v.throttle = drive
+		# Reversing wheels already swings the hull the other way; tracks need it done here.
+		v.steer = -turn if v.def.tracked and drive < 0.0 else turn
+	soldier.yaw = look_yaw
+	soldier.pitch = look_pitch
+	global_position = v.pos
+	velocity = Vector3.ZERO
+	var g: VehicleGun = mounted_gun()
+	v.player_fire = false
+	if g != null and active:
+		v.player_fire = Input.is_action_pressed("fire") if g.weapon.def.auto else Input.is_action_just_pressed("fire")
+		var aim: Vector3 = -camera.global_transform.basis.z
+		var from: Vector3 = camera.global_position
+		# Start past our own hull, so the aim point is never behind the muzzle.
+		var ground: Dictionary = battle.raycast_world(from + aim * 6.0, from + aim * 500.0)
+		var far: Vector3 = from + aim * 500.0
+		if not ground.is_empty():
+			far = ground["position"]
+		v.player_aim = far
+		if Input.is_action_just_pressed("reload"):
+			g.weapon.start_reload()
+	# Pull the camera in when a wall or hill is in the way.
+	var top: Vector3 = v.pos + Vector3(0.0, v.def.size.y + 1.7, 0.0)
+	var back: Vector3 = Basis.from_euler(Vector3(look_pitch, look_yaw, 0.0)).z
+	var wanted: float = v.def.size.z + 4.0
+	var wall: Dictionary = battle.raycast_world(top, top + back * wanted)
+	var clear: float = wanted
+	if not wall.is_empty():
+		clear = maxf(1.0, top.distance_to(wall["position"]) - 0.4)
+	camera_reach = lerpf(camera_reach, clear, minf(1.0, delta * 10.0))
+
+
+func _vehicle_camera(delta: float) -> void:
+	var v: Vehicle = soldier.vehicle
+	var g: VehicleGun = mounted_gun()
+	var aiming: bool = g != null and Input.is_action_pressed("aim")
+	ads = move_toward(ads, 1.0 if aiming else 0.0, delta * 7.0)
+	gun.visible = false
+	var look: Basis = Basis.from_euler(Vector3(look_pitch, look_yaw, 0.0))
+	camera.rotation = Vector3(look_pitch, look_yaw, 0.0)
+	var lift: Vector3 = v.render_pos + Vector3(0.0, v.def.size.y + 1.7, 0.0)
+	camera.global_position = lift + look.z * camera_reach
+	camera.fov = BASE_FOV
+	if g != null and ads > 0.5:
+		# Gun sight: just above the mount, looking where the player looks.
+		camera.global_position = v.render_pos + (v.to_world(g.pivot) - v.pos) + Vector3(0.0, 0.55, 0.0)
+		camera.fov = lerpf(BASE_FOV, g.weapon.def.zoom, (ads - 0.5) * 2.0)
 
 
 func _sprinting(stick: Vector2) -> bool:
@@ -209,7 +324,7 @@ func current_spread() -> float:
 
 
 func _throw_grenade() -> void:
-	if soldier.grenades <= 0 or grenade_wait > 0.0 or battle.rules.over:
+	if soldier.vehicle != null or soldier.grenades <= 0 or grenade_wait > 0.0 or battle.rules.over:
 		return
 	soldier.grenades -= 1
 	grenade_wait = 0.9
@@ -232,6 +347,9 @@ func _handle_resupply() -> void:
 func _process(delta: float) -> void:
 	if not is_active():
 		visible = false
+		return
+	if soldier.vehicle != null:
+		_vehicle_camera(delta)
 		return
 	var def: WeaponDef = soldier.weapon().def
 	var aiming: bool = Input.is_action_pressed("aim") and soldier.weapon().reload_left <= 0.0

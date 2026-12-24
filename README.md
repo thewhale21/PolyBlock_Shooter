@@ -19,17 +19,23 @@ To edit, open `project.godot` in Godot.
 | Mouse, left / right button | Look, fire / aim |
 | R, G | Reload, throw grenade |
 | 1 2 3 or wheel | Primary, pistol, rocket launcher |
+| E | Enter or leave a vehicle |
+| X | Change seat (trades places with AI crew) |
 | Tab | Scores |
 | K | Give up and redeploy |
 | Esc | Pause |
 | F3 | Performance figures |
+
+In a vehicle, W A S D drives, the mouse aims the gun, and right mouse opens the gun sight. A driver with no
+gunner also fires the main gun. Vehicles repair and rearm when stopped at your base or on an objective your side holds.
 
 Ammunition refills on objectives your side holds securely, and at your base.
 
 ## Change it without code
 
 - `data/weapons.json`: every weapon, plus which weapon each AI role carries
+- `data/vehicles.json`: speed, armour, seats and guns of every vehicle
 - `data/factions.json`: names and colours
-- `data/maps/harrow_valley.json`: objectives, hills, roads, forests, buildings
+- `data/maps/harrow_valley.json`: objectives, hills, roads, forests, buildings, vehicle spawns
 
 More in `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.

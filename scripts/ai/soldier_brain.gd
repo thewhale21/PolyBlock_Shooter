@@ -19,12 +19,57 @@ func _init(owner_battle: Battle, owner_system: SoldierSystem) -> void:
 # --- Decisions -------------------------------------------------------------------
 
 func think(s: Soldier) -> void:
+	if s.board != null and _go_aboard(s):
+		_separate(s)
+		return
 	_perceive(s)
+	_look_for_armour(s)
 	_separate(s)
 	_manage_kit(s)
 	_choose_state(s)
 	_choose_goal(s)
 	_consider_grenade(s)
+
+
+## Walks to a claimed seat. Returns false once the claim has lapsed.
+func _go_aboard(s: Soldier) -> bool:
+	var v: Vehicle = s.board
+	if not v.alive or v.departed or v.team != s.team or v.crew[s.board_seat] != null or v.claims[s.board_seat] != s or battle.now - v.claimed_at > 40.0:
+		battle.vehicles.cancel_claim(s)
+		return false
+	if v.covers(s.pos, 1.9):
+		battle.vehicles.enter(s, v, s.board_seat)
+		return true
+	s.speed_scale = 1.2
+	if not s.path_pending and not s.has_path():
+		var side: float = v.def.size.x * 0.5 + 1.2
+		if s.board_seat % 2 == 0:
+			side = -side
+		system.request_path(s, v.to_world(Vector3(side, 0.0, 0.0)))
+	return true
+
+
+## Soldiers with a launcher watch for crewed enemy vehicles.
+func _look_for_armour(s: Soldier) -> void:
+	if s.role_second != "launcher":
+		return
+	var tube: WeaponState = s.weapons[1]
+	if tube.ammo <= 0:
+		tube.start_reload()
+	var old: Vehicle = s.rocket_target
+	s.rocket_target = null
+	if tube.is_dry() or s.suppression > 0.85:
+		return
+	var best_d: float = 100.0
+	for v in battle.vehicles.all:
+		if not v.alive or v.team == s.team or v.occupants() == 0:
+			continue
+		var d: float = Squad.flat_distance(v.pos, s.pos)
+		if d > 9.0 and d < best_d and battle.line_clear(s.pos + Vector3(0.0, 1.62, 0.0), v.center()):
+			best_d = d
+			s.rocket_target = v
+	if s.rocket_target != old:
+		s.rocket_since = battle.now
 
 
 func _perceive(s: Soldier) -> void:
@@ -104,19 +149,26 @@ func _separate(s: Soldier) -> void:
 				away = Vector3(cos(float(s.id)), 0.0, sin(float(s.id)))
 				d = 1.0
 			push += away / d * (1.5 - d)
+	for v in battle.vehicles.all:
+		if v.alive and v != s.board and v.covers(s.pos, 0.7):
+			var out: Vector3 = v.right()
+			if out.dot(s.pos - v.pos) < 0.0:
+				out = -out
+			push += out * 2.0
 	s.push = push.limit_length(1.0) * 1.6
 
 
 func _manage_kit(s: Soldier) -> void:
 	var w: WeaponState = s.weapon()
-	if w.is_dry() and s.weapon_index == 0:
+	if w.is_dry() and s.weapon_index == 0 and s.role_second == "pistol":
 		s.weapon_index = 1
 	elif w.ammo == 0 or (not s.target_visible and float(w.ammo) < float(w.def.mag) * 0.5 and battle.now - s.threat_time > 1.5):
 		w.start_reload()
 	if battle.now > s.next_resupply:
 		s.next_resupply = battle.now + 5.0
 		if battle.can_resupply(s):
-			s.weapons[0].reserve = s.weapons[0].def.reserve
+			for carried in s.weapons:
+				carried.reserve = carried.def.reserve
 			s.weapon_index = 0
 			s.grenades = maxi(s.grenades, s.role_grenades)
 
@@ -240,6 +292,9 @@ func _consider_grenade(s: Soldier) -> void:
 # --- Execution ---------------------------------------------------------------------
 
 func act(s: Soldier, dt: float) -> void:
+	if s.rocket_target != null and s.weapons[1].can_fire():
+		_aim_rocket(s, dt)
+		return
 	_posture(s)
 	var aim: Vector3 = s.facing()
 	var shooting: bool = s.target != null and s.target_visible and s.target.alive
@@ -259,6 +314,25 @@ func act(s: Soldier, dt: float) -> void:
 	s.pitch = atan2(aim.y, Vector2(aim.x, aim.z).length()) if shooting else 0.0
 	if shooting and absf(diff) < 0.12:
 		_shoot(s, aim)
+
+
+## Stops, shoulders the launcher, leads the target and fires.
+func _aim_rocket(s: Soldier, dt: float) -> void:
+	s.crouching = false
+	s.clear_path()
+	var v: Vehicle = s.rocket_target
+	var tube: WeaponState = s.weapons[1]
+	var time: float = s.pos.distance_to(v.pos) / tube.def.velocity
+	var aim: Vector3 = v.center() + v.velocity() * time + Vector3(0.0, 0.5 * tube.def.gravity * time * time, 0.0) - s.eye()
+	var diff: float = wrapf(atan2(-aim.x, -aim.z) - s.yaw, -PI, PI)
+	var turn: float = SoldierSystem.TURN_RATE * dt
+	s.yaw = wrapf(s.yaw + clampf(diff, -turn, turn), -PI, PI)
+	s.pitch = atan2(aim.y, Vector2(aim.x, aim.z).length())
+	if absf(diff) > 0.08 or battle.now - s.rocket_since < 0.7 + float(battle.config.level()["reaction"]):
+		return
+	s.weapon_index = 1
+	system.fire(s, s.eye() + s.facing() * 0.6, aim.normalized(), tube.def.spread_ads + float(battle.config.level()["aim_error"]) * 1.1)
+	s.weapon_index = 0
 
 
 func _posture(s: Soldier) -> void:

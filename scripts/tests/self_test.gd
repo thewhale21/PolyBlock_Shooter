@@ -7,6 +7,7 @@ const GAME_SECONDS: float = 240.0
 var battle: Battle
 var lines: Array = []
 var failures: int = 0
+var vehicle_metres: float = 0.0
 var shots: int = 0
 var deaths: int = 0
 var ticks: Array[float] = []
@@ -30,6 +31,9 @@ func run() -> void:
 	var map_view: MapView = MapView.new()
 	add_child(map_view)
 	map_view.setup(battle)
+	var vehicle_view: VehicleView = VehicleView.new()
+	add_child(vehicle_view)
+	vehicle_view.setup(battle)
 	var soldier_view: SoldierView = SoldierView.new()
 	add_child(soldier_view)
 	soldier_view.setup(battle)
@@ -52,6 +56,9 @@ func _on_killed(_victim: Soldier, _killer: Soldier, _label: String, _headshot: b
 func _physics_process(_delta: float) -> void:
 	if battle == null:
 		return
+	for v in battle.vehicles.all:
+		if v.alive:
+			vehicle_metres += minf(1.0, v.pos.distance_to(v.prev_pos))
 	if battle.now > 5.0:
 		ticks.append(battle.last_ai)
 		parts["thinking"] += float(battle.soldiers.usec_think) / 1000.0
@@ -84,6 +91,8 @@ func _report() -> void:
 	_check("Soldiers fire", shots > 500, "%d shots" % shots)
 	_check("Soldiers die", deaths > 20, "%d deaths" % deaths)
 	_check("Objectives change hands", battle.rules.changes >= 4, "%d changes" % battle.rules.changes)
+	_check("Vehicles drive", vehicle_metres > 1000.0, "%d m between them" % int(vehicle_metres))
+	_check("Vehicles are lost in battle", battle.vehicles.losses[0] + battle.vehicles.losses[1] > 0, "%d and %d" % [battle.vehicles.losses[0], battle.vehicles.losses[1]])
 	_check("Paths are found", battle.soldiers.paths_failed == 0, "%d ok, %d failed" % [battle.soldiers.paths_done, battle.soldiers.paths_failed])
 	_check("Nobody is stuck", idle < 5, "%d of %d barely moved" % [idle, battle.soldiers.all.size()])
 	ticks.sort()
@@ -95,7 +104,7 @@ func _report() -> void:
 	var slow: float = ticks[int(float(n) * 0.99)]
 	_check("AI cost at 96 soldiers", average < 5.0 and slow < 10.0, "average %.2f ms, slowest 1%% of ticks %.2f ms, peak %.2f ms" % [average, slow, ticks[n - 1]])
 	lines.append("Average ms per tick: thinking %.2f, moving %.2f, paths %.2f" % [parts["thinking"] / float(n), parts["moving"] / float(n), parts["paths"] / float(n)])
-	lines.append("Tickets %d to %d after %d s. Projectile cost %.2f ms." % [battle.rules.tickets[0], battle.rules.tickets[1], int(battle.now), battle.cost_shots])
+	lines.append("Tickets %d to %d after %d s. Projectile cost %.2f ms, vehicle cost %.2f ms." % [battle.rules.tickets[0], battle.rules.tickets[1], int(battle.now), battle.cost_shots, battle.cost_vehicles])
 	lines.append("RESULT: " + ("PASS" if failures == 0 else "%d FAILED" % failures))
 	var text: String = "\n".join(lines)
 	print(text)

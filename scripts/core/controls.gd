@@ -7,6 +7,7 @@ const KEYS: Dictionary = {
 	"jump": KEY_SPACE, "sprint": KEY_SHIFT, "crouch": KEY_CTRL, "crouch_alt": KEY_C,
 	"reload": KEY_R, "grenade": KEY_G, "weapon_1": KEY_1, "weapon_2": KEY_2, "weapon_3": KEY_3,
 	"scores": KEY_TAB, "perf": KEY_F3, "pause": KEY_ESCAPE, "redeploy": KEY_K,
+	"use": KEY_E, "swap": KEY_X,
 }
 
 

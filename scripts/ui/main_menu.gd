@@ -11,7 +11,7 @@ var config: BattleConfig = BattleConfig.new()
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel: PanelContainer = UiKit.panel(470.0)
-	panel.position = Vector2(80.0, 90.0)
+	panel.position = Vector2(80.0, 50.0)
 	add_child(panel)
 	var box: VBoxContainer = UiKit.column(12)
 	panel.add_child(box)
@@ -26,9 +26,10 @@ func _ready() -> void:
 		levels.append(d["name"])
 	_choice(box, "AI skill", levels, config.difficulty, _set_difficulty)
 	_choice(box, "Fight for", [Factions.info(0)["name"], Factions.info(1)["name"]], config.player_team, _set_team)
+	_vehicle_row(box)
 	box.add_child(UiKit.button("Start battle", 24, _on_start))
 	box.add_child(UiKit.button("Quit", 16, _on_quit))
-	box.add_child(UiKit.label("WASD move, Shift sprint, Ctrl or C crouch, Space jump\nMouse aim and fire, R reload, G grenade, 1 2 3 weapons\nTab scores, K redeploy, Esc pause, F3 performance", 13, Color(0.75, 0.78, 0.74)))
+	box.add_child(UiKit.label("WASD move, Shift sprint, Ctrl or C crouch, Space jump\nMouse aim and fire, R reload, G grenade, 1 2 3 weapons\nE enter or leave a vehicle, X change seat\nTab scores, K redeploy, Esc pause, F3 performance", 13, Color(0.75, 0.78, 0.74)))
 
 
 func _slider(box: VBoxContainer, title: String, low: int, high: int, step: int, value: int, setter: Callable) -> void:
@@ -70,6 +71,24 @@ func _choice(box: VBoxContainer, title: String, options: Array, selected: int, s
 	menu.item_selected.connect(setter)
 	row.add_child(menu)
 	box.add_child(row)
+
+
+func _vehicle_row(box: VBoxContainer) -> void:
+	var row: HBoxContainer = HBoxContainer.new()
+	var name_label: Label = UiKit.label("Vehicles", 16)
+	name_label.custom_minimum_size = Vector2(85.0, 0.0)
+	row.add_child(name_label)
+	for pair in [["car", "Scout"], ["truck", "Truck"], ["apc", "Carrier"], ["tank", "Tank"]]:
+		var tick_box: CheckBox = CheckBox.new()
+		tick_box.text = pair[1]
+		tick_box.button_pressed = config.vehicles[pair[0]]
+		tick_box.toggled.connect(_set_vehicle.bind(pair[0]))
+		row.add_child(tick_box)
+	box.add_child(row)
+
+
+func _set_vehicle(on: bool, id: String) -> void:
+	config.vehicles[id] = on
 
 
 func _set_soldiers(v: int) -> void:

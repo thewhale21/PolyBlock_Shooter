@@ -86,11 +86,16 @@ func _process(delta: float) -> void:
 	var used: Array[int] = [0, 0]
 	var blend: float = 1.0 - exp(-18.0 * delta)
 	for s in battle.soldiers.all:
-		if not s.alive or s.is_player:
+		if not s.alive or s.sheltered:
 			continue
-		s.render_pos = s.render_pos.lerp(s.pos, blend)
+		if s.is_player and s.vehicle == null:
+			continue
+		if s.vehicle != null:
+			s.render_pos = s.vehicle.render_pos + (s.pos - s.vehicle.pos)
+		else:
+			s.render_pos = s.render_pos.lerp(s.pos, blend)
 		s.render_yaw = lerp_angle(s.render_yaw, s.yaw, blend)
-		var speed: float = Vector2(s.vel.x, s.vel.z).length()
+		var speed: float = 0.0 if s.vehicle != null else Vector2(s.vel.x, s.vel.z).length()
 		s.stride += speed * delta * 2.1
 		var i: int = used[s.team]
 		used[s.team] += 1

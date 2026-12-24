@@ -22,6 +22,8 @@ var min_damage: float = 0.5
 var pellets: int = 1
 var zoom: float = 55.0
 var blast: float = 0.0
+## Damage to vehicles before armour.
+var pierce: float = 0.0
 var ai_range: float = 100.0
 var burst_min: int = 2
 var burst_max: int = 5
@@ -52,6 +54,7 @@ static func from_dict(d: Dictionary) -> WeaponDef:
 	w.pellets = int(d["pellets"])
 	w.zoom = float(d["zoom"])
 	w.blast = float(d["blast"])
+	w.pierce = float(d["pierce"])
 	w.ai_range = float(d["ai_range"])
 	w.burst_min = int(d["burst"][0])
 	w.burst_max = int(d["burst"][1])

@@ -76,6 +76,10 @@ func _build_battle(config: BattleConfig) -> void:
 	var map_view: MapView = MapView.new()
 	world.add_child(map_view)
 	map_view.setup(battle)
+	var vehicle_view: VehicleView = VehicleView.new()
+	world.add_child(vehicle_view)
+	vehicle_view.setup(battle)
+	# After the vehicles, because riders are drawn relative to them.
 	var soldier_view: SoldierView = SoldierView.new()
 	world.add_child(soldier_view)
 	soldier_view.setup(battle)

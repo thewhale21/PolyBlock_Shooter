@@ -5,6 +5,7 @@ extends RefCounted
 
 const STEP: float = 4.0
 const COVER_CELL: float = 12.0
+const VEHICLE_MARGIN: float = 1.7
 
 const WALL: Color = Color(0.72, 0.68, 0.58)
 const TRIM: Color = Color(0.48, 0.42, 0.34)
@@ -28,6 +29,9 @@ var roads: Array = []
 var cover: Array = []
 var cover_grid: Dictionary = {}
 var nav: NavGrid
+## Same grid with obstacles swollen by half a tank, for vehicle routes.
+var vehicle_nav: NavGrid
+var solids: Dictionary = {}
 var def: Dictionary = {}
 
 var _noise: FastNoiseLite
@@ -44,12 +48,16 @@ func build(path: String, rng: RandomNumberGenerator) -> void:
 	res = int(size / STEP) + 1
 	nav = NavGrid.new()
 	nav.setup(size)
+	vehicle_nav = NavGrid.new()
+	vehicle_nav.setup(size)
 	_read_layout()
 	_build_heights()
 	for entry in def["structures"]:
 		_add_structure(entry)
 	_add_forests()
 	_mark_ground_costs()
+	var base: Dictionary = def["bases"][0]
+	vehicle_nav.seal_pockets(ground(float(base["x"]), float(base["z"])))
 	_build_cover()
 
 
@@ -154,6 +162,46 @@ func _box(origin: Vector3, turned: bool, c: Vector3, s: Vector3, color: Color, w
 	boxes.append({"c": world, "s": extent, "color": color, "top": center.y + extent.y * 0.5, "nav": not walkable})
 	if not walkable:
 		nav.block_rect(world.x, world.z, extent.x, extent.z)
+		_add_solid(world.x, world.z, extent.x * 0.5, extent.z * 0.5)
+
+
+## Records a footprint for vehicles: exact for collision, swollen for routes.
+func _add_solid(x: float, z: float, hx: float, hz: float) -> void:
+	vehicle_nav.block_rect(x, z, hx * 2.0 + VEHICLE_MARGIN * 2.0, hz * 2.0 + VEHICLE_MARGIN * 2.0)
+	var a: Vector2i = _cover_key(x - hx, z - hz)
+	var b: Vector2i = _cover_key(x + hx, z + hz)
+	for cx in range(a.x, b.x + 1):
+		for cz in range(a.y, b.y + 1):
+			var key: Vector2i = Vector2i(cx, cz)
+			if not solids.has(key):
+				solids[key] = []
+			solids[key].append([x, z, hx, hz])
+
+
+## True if a hull at this position and heading would overlap a wall, rock or trunk (separating-axis test).
+func hull_blocked(at: Vector3, yaw: float, half_width: float, half_length: float) -> bool:
+	var fx: float = -sin(yaw)
+	var fz: float = -cos(yaw)
+	var reach_x: float = absf(fx) * half_length + absf(fz) * half_width
+	var reach_z: float = absf(fz) * half_length + absf(fx) * half_width
+	var a: Vector2i = _cover_key(at.x - reach_x, at.z - reach_z)
+	var b: Vector2i = _cover_key(at.x + reach_x, at.z + reach_z)
+	for cx in range(a.x, b.x + 1):
+		for cz in range(a.y, b.y + 1):
+			var key: Vector2i = Vector2i(cx, cz)
+			if not solids.has(key):
+				continue
+			for r in solids[key]:
+				var dx: float = r[0] - at.x
+				var dz: float = r[1] - at.z
+				if absf(dx) > reach_x + r[2] or absf(dz) > reach_z + r[3]:
+					continue
+				if absf(dx * fx + dz * fz) > half_length + absf(fx) * r[2] + absf(fz) * r[3]:
+					continue
+				if absf(dx * fz - dz * fx) > half_width + absf(fz) * r[2] + absf(fx) * r[3]:
+					continue
+				return true
+	return false
 
 
 func _add_structure(e: Array) -> void:
@@ -259,6 +307,7 @@ func _add_forests() -> void:
 			var cell: Vector2 = nav.center_of(nav.cell_of(x, z))
 			trees.append({"pos": ground(cell.x, cell.y), "scale": _rng.randf_range(0.8, 1.35)})
 			nav.block_rect(cell.x, cell.y, 0.8, 0.8)
+			_add_solid(cell.x, cell.y, 0.3, 0.3)
 
 
 func _inside_pad(x: float, z: float) -> bool:
@@ -276,6 +325,7 @@ func _mark_ground_costs() -> void:
 			var h: float = height_at(p.x, p.y)
 			var slope: float = absf(height_at(p.x + 2.0, p.y) - h) + absf(height_at(p.x, p.y + 2.0) - h)
 			nav.set_cost(cell, 1.25 + slope)
+			vehicle_nav.set_cost(cell, 1.5 + slope * 1.5)
 	# Roads are cheapest. Walk the lines rather than measuring every cell against every road.
 	for line in roads:
 		for i in range(line.size() - 1):
@@ -285,6 +335,7 @@ func _mark_ground_costs() -> void:
 			for k in range(steps + 1):
 				var q: Vector2 = a.lerp(b, float(k) / float(maxi(steps, 1)))
 				nav.set_cost(nav.cell_of(q.x, q.y), 1.0)
+				vehicle_nav.set_cost(nav.cell_of(q.x, q.y), 1.0)
 
 
 func _build_cover() -> void:

@@ -30,6 +30,8 @@ func setup(owner_battle: Battle, owner_player: Player) -> void:
 	battle.soldiers.killed.connect(_on_killed)
 	battle.soldiers.player_hit.connect(_on_player_hit)
 	battle.soldiers.hurt_player.connect(_on_hurt)
+	battle.vehicles.hit.connect(_on_vehicle_hit)
+	battle.vehicles.destroyed.connect(_on_vehicle_destroyed)
 	battle.rules.point_changed.connect(_on_point_changed)
 
 
@@ -58,6 +60,20 @@ func _on_player_hit(_victim: Soldier, headshot: bool, lethal: bool) -> void:
 	hit_lethal = lethal
 	if player != null:
 		player.sound.play_ui(player.sound.tick_wave, 1.4 if headshot else (0.7 if lethal else 1.0), -6.0)
+
+
+func _on_vehicle_hit(_v: Vehicle, _amount: float, _by_player: bool) -> void:
+	hit_time = clock
+	hit_lethal = false
+	if player != null:
+		player.sound.play_ui(player.sound.tick_wave, 0.55, -5.0)
+
+
+func _on_vehicle_destroyed(v: Vehicle) -> void:
+	if v.pos.distance_to(battle.focus) < 200.0:
+		banner = v.def.title + " destroyed"
+		banner_color = Factions.color(v.team)
+		banner_time = clock
 
 
 func _on_hurt(_amount: float, from: Vector3) -> void:
@@ -90,13 +106,19 @@ func _draw() -> void:
 		_draw_minimap(Rect2(20.0, size.y - MAP_SIZE - 20.0, MAP_SIZE, MAP_SIZE))
 		_draw_markers()
 		if player.is_active():
-			_draw_crosshair()
-			_draw_status()
+			if player.soldier.vehicle != null:
+				_draw_vehicle()
+			else:
+				_draw_crosshair()
+				_draw_status()
+				if player.nearby != null:
+					_text(Vector2(0.0, size.y * 0.66), "E   " + player.nearby.def.title, 19, PAPER, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+			_draw_capture()
 			_draw_damage()
 		if Input.is_action_pressed("scores"):
 			_draw_scores()
 	if show_perf:
-		_text(Vector2(20.0, 30.0), "%d fps   AI %.2f ms   shots %.2f ms   live rounds %d   path queue %d" % [Engine.get_frames_per_second(), battle.cost_ai, battle.cost_shots, battle.projectiles.live.size(), battle.soldiers.path_queue.size()], 15, PAPER)
+		_text(Vector2(20.0, 30.0), "%d fps   AI %.2f ms   shots %.2f ms   vehicles %.2f ms   live rounds %d   path queue %d" % [Engine.get_frames_per_second(), battle.cost_ai, battle.cost_shots, battle.cost_vehicles, battle.projectiles.live.size(), battle.soldiers.path_queue.size()], 15, PAPER)
 
 
 func _draw_score() -> void:
@@ -197,7 +219,51 @@ func _draw_status() -> void:
 	draw_rect(Rect2(left, bottom - 30.0, 210.0, 30.0), INK)
 	var health_color: Color = PAPER if s.health > 40.0 else Color(1.0, 0.42, 0.3)
 	draw_rect(Rect2(left + 6.0, bottom - 24.0, 198.0 * clampf(s.health / 100.0, 0.0, 1.0), 18.0), health_color)
-	# Capture progress when standing on an objective.
+
+
+func _draw_vehicle() -> void:
+	var v: Vehicle = player.soldier.vehicle
+	var right: float = size.x - 24.0
+	var bottom: float = size.y - 24.0
+	draw_rect(Rect2(right - 270.0, bottom - 122.0, 270.0, 122.0), INK)
+	_text(Vector2(right - 258.0, bottom - 96.0), v.def.title, 16, PAPER)
+	_text(Vector2(right - 258.0, bottom - 76.0), "%s   %d km/h" % [v.def.seat_roles[player.soldier.seat], int(absf(v.speed) * 3.6)], 13, PAPER)
+	var share: float = clampf(v.health / v.def.health, 0.0, 1.0)
+	draw_rect(Rect2(right - 258.0, bottom - 66.0, 246.0, 9.0), Color(0.0, 0.0, 0.0, 0.5))
+	draw_rect(Rect2(right - 258.0, bottom - 66.0, 246.0 * share, 9.0), PAPER if share > 0.35 else Color(1.0, 0.42, 0.3))
+	for i in range(v.crew.size()):
+		var c: Vector2 = Vector2(right - 250.0 + float(i) * 18.0, bottom - 44.0)
+		if v.crew[i] == player.soldier:
+			draw_circle(c, 6.0, Color.WHITE)
+		elif v.crew[i] != null:
+			draw_circle(c, 5.0, Factions.color(v.team))
+		else:
+			draw_arc(c, 5.0, 0.0, TAU, 16, Color(PAPER, 0.5), 1.5)
+	_text(Vector2(right - 258.0, bottom - 12.0), "E leave   X change seat", 12, Color(PAPER, 0.75))
+	var g: VehicleGun = player.mounted_gun()
+	if g == null:
+		return
+	var ammo: String = "Reloading" if g.weapon.reload_left > 0.0 else str(g.weapon.ammo)
+	_text(Vector2(right - 120.0, bottom - 12.0), ammo, 22, PAPER, HORIZONTAL_ALIGNMENT_RIGHT, 108.0)
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	draw_arc(size * 0.5, 15.0, 0.0, TAU, 32, Color(PAPER, 0.7), 1.5)
+	# Where the barrel actually points; it chases the ring as the turret turns.
+	var reach: float = maxf(30.0, v.pos.distance_to(v.player_aim))
+	var spot: Vector3 = v.muzzle(g) + g.direction() * reach
+	if not camera.is_position_behind(spot):
+		var at: Vector2 = camera.unproject_position(spot)
+		var ready_color: Color = Color(0.6, 1.0, 0.6) if g.weapon.can_fire() else Color(1.0, 0.6, 0.35)
+		draw_line(at - Vector2(7.0, 0.0), at + Vector2(7.0, 0.0), ready_color, 2.0)
+		draw_line(at - Vector2(0.0, 7.0), at + Vector2(0.0, 7.0), ready_color, 2.0)
+	if clock - hit_time < 0.25:
+		draw_arc(size * 0.5, 22.0, 0.0, TAU, 32, Color(1.0, 0.4, 0.25, 0.9), 3.0)
+
+
+## Progress when standing on an objective.
+func _draw_capture() -> void:
+	var s: Soldier = player.soldier
 	for p in battle.rules.points:
 		if Squad.flat_distance(p.pos, s.pos) < p.radius:
 			var mid: Vector2 = Vector2(size.x * 0.5, 160.0)
@@ -255,6 +321,11 @@ func _draw_minimap(area: Rect2) -> void:
 		if s.team != my_team and battle.now - s.last_fired > 1.5:
 			continue
 		draw_circle(mid + Vector2(s.pos.x, s.pos.z) * k, 1.7, Factions.color(s.team))
+	for v in battle.vehicles.all:
+		if v.alive and (v.team == my_team or v.occupants() > 0 and battle.now - _last_shot(v) < 4.0):
+			var spot: Vector2 = mid + Vector2(v.pos.x, v.pos.z) * k
+			var tint: Color = Factions.color(v.team) if v.occupants() > 0 else Color(PAPER, 0.7)
+			draw_rect(Rect2(spot - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), tint)
 	for p in battle.rules.points:
 		_draw_point_badge(mid + Vector2(p.pos.x, p.pos.z) * k, p, 8.0)
 	if player.is_active():
@@ -262,6 +333,14 @@ func _draw_minimap(area: Rect2) -> void:
 		var f: Vector2 = Vector2(-sin(player.look_yaw), -cos(player.look_yaw))
 		var side: Vector2 = Vector2(-f.y, f.x)
 		draw_colored_polygon(PackedVector2Array([here + f * 8.0, here - f * 4.0 + side * 4.5, here - f * 4.0 - side * 4.5]), Color.WHITE)
+
+
+func _last_shot(v: Vehicle) -> float:
+	var latest: float = -100.0
+	for s in v.crew:
+		if s != null:
+			latest = maxf(latest, s.last_fired)
+	return latest
 
 
 func _draw_scores() -> void:

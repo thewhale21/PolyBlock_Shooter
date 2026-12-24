@@ -81,6 +81,31 @@ func line_free(a: Vector2, b: Vector2) -> bool:
 	return true
 
 
+## Blocks every cell that cannot be reached from `from`, so nothing is ever sent into a sealed pocket.
+func seal_pockets(from: Vector3) -> void:
+	var start: Vector2 = nearest_free(from.x, from.z)
+	var seen: PackedByteArray = PackedByteArray()
+	seen.resize(count * count)
+	var first: Vector2i = cell_of(start.x, start.y)
+	var frontier: Array[Vector2i] = [first]
+	seen[first.y * count + first.x] = 1
+	var steps: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	while not frontier.is_empty():
+		var c: Vector2i = frontier.pop_back()
+		for d in steps:
+			var n: Vector2i = Vector2i(c.x + d.x, c.y + d.y)
+			if n.x < 0 or n.y < 0 or n.x >= count or n.y >= count or seen[n.y * count + n.x] == 1:
+				continue
+			if astar.is_point_solid(n):
+				continue
+			seen[n.y * count + n.x] = 1
+			frontier.append(n)
+	for y in range(count):
+		for x in range(count):
+			if seen[y * count + x] == 0:
+				astar.set_point_solid(Vector2i(x, y), true)
+
+
 ## Raw cell-by-cell path in world x/z coordinates; empty if unreachable. Walkers straighten it with `advance`.
 func find_path(from: Vector3, to: Vector3) -> PackedVector2Array:
 	var a: Vector2 = nearest_free(from.x, from.z)

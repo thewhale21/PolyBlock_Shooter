@@ -1,7 +1,7 @@
 # Architecture
 
 `Battle` (scripts/core/battle.gd) creates the systems, owns the clock and ticks them in a fixed order:
-rules, commanders, soldiers, projectiles. Systems report outcomes through signals.
+rules, commanders, soldiers, projectiles, vehicles. Systems report outcomes through signals.
 
 | Brief's module | Script | Depends on |
 |---|---|---|
@@ -14,6 +14,7 @@ rules, commanders, soldiers, projectiles. Systems report outcomes through signal
 | Navigation | world/nav_grid.gd | nothing |
 | Map | world/map_data.gd | navigation |
 | Combat and weapons | combat/ | soldiers, world raycasts |
+| Vehicle management | vehicles/vehicle_system.gd, vehicle_brain.gd | map, combat, objectives |
 | Player | player/player.gd | the same soldier record the AI uses |
 | Presentation | view/, ui/ | reads everything, changes nothing |
 
@@ -25,12 +26,21 @@ rules, commanders, soldiers, projectiles. Systems report outcomes through signal
 - **Projectiles are simulated**, with travel time and drop. Each does one world raycast and a spatial-hash lookup per tick.
 - **AI fire does not hurt its own side.** You can hurt yourself with explosives, but not friendlies.
 
+- **Vehicles are data too**, driven by a simple model on the height map with exact wall and trunk collision, not by
+  the physics engine. That keeps them testable and predictable. `VehicleView` adds a solid body for the player to bump into.
+- **Armour subtracts from `pierce`** (both in the data files), so rifles never hurt a tank and rockets always do.
+- **Vehicles have their own route grid**, with obstacles swollen by half a tank and unreachable pockets sealed off.
+
 ## AI layers
 
 1. **Commander** (every 0.5 s) scores objectives per squad. Every minute or two it masses squads for a push.
 2. **Squad** shares sightings, sometimes takes a flanking route, and moves by bounds: half advance while half fire.
 3. **Soldier** (about 2 to 4 times a second) looks, listens, takes cover, retreats when hurt, throws grenades, and
    hunts enemies hiding on an objective.
+
+Vehicles add a driver, who picks objectives, stops to let the gun work, withdraws to repair, or shuttles troops, and
+gunners, who only choose targets their weapon can hurt. Respawning soldiers claim seats in vehicles waiting at base,
+up to 40% of a side. One soldier in twelve carries rockets.
 
 ## Performance controls
 

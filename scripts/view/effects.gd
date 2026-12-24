@@ -10,6 +10,7 @@ var tracers: MultiMesh
 var shells: MultiMesh
 var puff_mesh: MultiMesh
 var puffs: Array = []
+var smoke_wait: float = 0.0
 
 
 func setup(owner_battle: Battle) -> void:
@@ -34,6 +35,8 @@ func setup(owner_battle: Battle) -> void:
 	battle.projectiles.impact.connect(_on_impact)
 	battle.projectiles.exploded.connect(_on_exploded)
 	battle.soldiers.shot.connect(_on_shot)
+	battle.vehicles.gun_fired.connect(_on_gun_fired)
+	battle.vehicles.destroyed.connect(_on_destroyed)
 
 
 func _glow(color: Color, tinted: bool) -> StandardMaterial3D:
@@ -68,7 +71,40 @@ func puff(where: Vector3, drift: Vector3, life: float, from_size: float, to_size
 	puffs.append({"pos": where, "vel": drift, "age": 0.0, "life": life, "a": from_size, "b": to_size, "color": color})
 
 
+func _on_gun_fired(_v: Vehicle, muzzle: Vector3, dir: Vector3, def: WeaponDef) -> void:
+	if muzzle.distance_to(battle.focus) > 240.0:
+		return
+	var big: float = 2.6 if def.blast > 4.0 else (0.9 if def.blast > 0.0 else 0.5)
+	puff(muzzle + dir * 0.3, dir * 2.0, 0.09, big * 0.5, big, Color(1.0, 0.8, 0.4, 0.95))
+	if def.blast > 0.0:
+		puff(muzzle + dir, dir * 5.0, 0.8, big * 0.6, big * 1.5, Color(0.75, 0.73, 0.68, 0.45))
+
+
+func _on_destroyed(v: Vehicle) -> void:
+	_on_exploded(v.center(), 7.0)
+	_on_exploded(v.center() + Vector3(0.0, 1.0, 0.0), 5.0)
+
+
+## Damaged vehicles trail smoke, and wrecks burn until they are cleared away.
+func _smoke(delta: float) -> void:
+	smoke_wait -= delta
+	if smoke_wait > 0.0:
+		return
+	smoke_wait = 0.14
+	for v in battle.vehicles.all:
+		if v.pos.distance_to(battle.focus) > 260.0:
+			continue
+		var burning: bool = not v.alive and v.respawn_at - battle.now > v.def.respawn - VehicleView.WRECK_LIFE
+		var worn: float = v.health / v.def.health
+		if burning or (v.alive and worn < 0.45):
+			var drift: Vector3 = Vector3(randf_range(-0.6, 0.6), randf_range(2.5, 4.0), randf_range(-0.6, 0.6))
+			puff(v.render_pos + Vector3(0.0, v.def.size.y, 0.0), drift, 2.2, 0.6, 2.8, Color(0.16, 0.15, 0.14, 0.55 if burning else 0.35))
+			if burning:
+				puff(v.render_pos + Vector3(randf_range(-0.8, 0.8), v.def.size.y * 0.8, randf_range(-1.2, 1.2)), Vector3(0.0, 1.8, 0.0), 0.35, 0.9, 0.3, Color(1.0, 0.5, 0.15, 0.85))
+
+
 func _process(delta: float) -> void:
+	_smoke(delta)
 	_draw_projectiles()
 	var i: int = 0
 	var alive: Array = []

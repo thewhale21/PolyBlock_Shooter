@@ -13,12 +13,14 @@ var rules: MatchManager
 var commanders: Array[Commander] = []
 var soldiers: SoldierSystem
 var projectiles: ProjectileSystem
+var vehicles: VehicleSystem
 
 var now: float = 0.0
 var focus: Vector3 = Vector3.ZERO
 var cost_ai: float = 0.0
 var last_ai: float = 0.0
 var cost_shots: float = 0.0
+var cost_vehicles: float = 0.0
 
 var _ray: PhysicsRayQueryParameters3D
 
@@ -37,6 +39,7 @@ func start(battle_config: BattleConfig) -> void:
 	commanders = [Commander.new(self, 0), Commander.new(self, 1)]
 	soldiers = SoldierSystem.new(self)
 	projectiles = ProjectileSystem.new(self)
+	vehicles = VehicleSystem.new(self)
 	soldiers.killed.connect(_on_killed)
 	soldiers.populate()
 	_ray = PhysicsRayQueryParameters3D.new()
@@ -55,6 +58,8 @@ func _physics_process(delta: float) -> void:
 	var t1: int = Time.get_ticks_usec()
 	projectiles.tick(delta)
 	var t2: int = Time.get_ticks_usec()
+	vehicles.tick(delta)
+	cost_vehicles = lerpf(cost_vehicles, float(Time.get_ticks_usec() - t2) / 1000.0, 0.05)
 	last_ai = float(t1 - t0) / 1000.0
 	cost_ai = lerpf(cost_ai, last_ai, 0.05)
 	cost_shots = lerpf(cost_shots, float(t2 - t1) / 1000.0, 0.05)
@@ -68,10 +73,19 @@ func _exit_tree() -> void:
 		s.leave_cover()
 		s.target = null
 		s.squad = null
+		s.vehicle = null
+		s.board = null
+		s.rocket_target = null
 	for c in commanders:
 		for q in c.squads:
 			q.members.clear()
 	soldiers.brain = null
+	for v in vehicles.all:
+		v.crew.clear()
+		v.claims.clear()
+		for g in v.guns:
+			g.drop_target()
+	vehicles.brain = null
 
 
 func base_position(team: int) -> Vector3:
