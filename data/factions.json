@@ -1,0 +1,6 @@
+{
+  "factions": [
+    {"name": "Meridian Compact", "short": "MERIDIAN", "color": "4f9bd9", "uniform": "4b5d6e", "gear": "2f3b47"},
+    {"name": "Karst Union", "short": "KARST", "color": "e0703a", "uniform": "8a6a42", "gear": "54391f"}
+  ]
+}

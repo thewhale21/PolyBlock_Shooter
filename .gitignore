@@ -1,0 +1,6 @@
+.godot/
+logs/*
+!logs/.gdignore
+*.import
+export/
+Godot_v4*

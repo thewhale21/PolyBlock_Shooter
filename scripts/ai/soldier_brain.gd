@@ -1,0 +1,321 @@
+class_name SoldierBrain
+extends RefCounted
+## Individual tactics. `think` runs a few times a second and chooses what to do;
+## `act` runs with movement and handles turning, aiming, bursts and peeking.
+
+const FOV_COS: float = 0.1
+const HEARING: float = 75.0
+const MAX_SIGHT_CHECKS: int = 2
+
+var battle: Battle
+var system: SoldierSystem
+
+
+func _init(owner_battle: Battle, owner_system: SoldierSystem) -> void:
+	battle = owner_battle
+	system = owner_system
+
+
+# --- Decisions -------------------------------------------------------------------
+
+func think(s: Soldier) -> void:
+	_perceive(s)
+	_separate(s)
+	_manage_kit(s)
+	_choose_state(s)
+	_choose_goal(s)
+	_consider_grenade(s)
+
+
+func _perceive(s: Soldier) -> void:
+	var now: float = battle.now
+	var old: Soldier = s.target
+	s.target_visible = false
+	var view: float = float(battle.config.level()["view"])
+	if s.weapon().def.id == "sniper":
+		view *= 1.4
+	var forward: Vector3 = s.facing()
+	var candidates: Array = []
+	for e: Soldier in system.near_segment(s.pos, s.pos, view):
+		if not e.alive or e.team == s.team:
+			continue
+		var to: Vector3 = e.pos - s.pos
+		var d: float = to.length()
+		if d > view:
+			continue
+		var heard: bool = now - e.last_fired < 1.2 and d < HEARING
+		var seen: bool = d < 7.0 or forward.dot(to / maxf(d, 0.01)) > FOV_COS
+		if not heard and not seen:
+			continue
+		# Crouched, still targets are harder to notice at a distance.
+		var score: float = d
+		if e.crouching and not e.moving() and now - e.last_fired > 2.0:
+			score *= 1.6
+			if score > view:
+				continue
+		if e == old:
+			score *= 0.6
+		if heard and not s.target_visible and now - s.threat_time > 1.5:
+			s.threat_pos = e.pos
+			s.threat_time = now
+		_insert_candidate(candidates, score, e)
+	# In cover, look from standing height: that is where a peek will put us.
+	var eye: Vector3 = s.pos + Vector3(0.0, 1.62, 0.0) if s.state == Soldier.State.COVER else s.eye()
+	for c in candidates:
+		var e: Soldier = c[1]
+		var chest_clear: bool = battle.line_clear(eye, e.chest())
+		if chest_clear or battle.line_clear(eye, e.eye()):
+			s.target_visible = true
+			s.target_high = not chest_clear
+			s.threat_pos = e.pos
+			s.threat_time = now
+			if e != old:
+				s.target = e
+				s.target_since = now
+				s.burst_left = 0
+			if s.squad != null:
+				s.squad.report_contact(e.pos, now)
+			return
+	if old != null and (not old.alive or now - s.threat_time > 4.0):
+		s.target = null
+
+
+## Keeps only the best few candidates, so line-of-sight rays stay bounded however big the battle is.
+func _insert_candidate(list: Array, score: float, e: Soldier) -> void:
+	var i: int = 0
+	while i < list.size() and list[i][0] <= score:
+		i += 1
+	if i >= MAX_SIGHT_CHECKS:
+		return
+	list.insert(i, [score, e])
+	if list.size() > MAX_SIGHT_CHECKS:
+		list.pop_back()
+
+
+func _separate(s: Soldier) -> void:
+	var push: Vector3 = Vector3.ZERO
+	for o: Soldier in system.near_segment(s.pos, s.pos, 1.5):
+		if o == s or not o.alive:
+			continue
+		var away: Vector3 = Vector3(s.pos.x - o.pos.x, 0.0, s.pos.z - o.pos.z)
+		var d: float = away.length()
+		if d < 1.5:
+			if d < 0.05:
+				away = Vector3(cos(float(s.id)), 0.0, sin(float(s.id)))
+				d = 1.0
+			push += away / d * (1.5 - d)
+	s.push = push.limit_length(1.0) * 1.6
+
+
+func _manage_kit(s: Soldier) -> void:
+	var w: WeaponState = s.weapon()
+	if w.is_dry() and s.weapon_index == 0:
+		s.weapon_index = 1
+	elif w.ammo == 0 or (not s.target_visible and float(w.ammo) < float(w.def.mag) * 0.5 and battle.now - s.threat_time > 1.5):
+		w.start_reload()
+	if battle.now > s.next_resupply:
+		s.next_resupply = battle.now + 5.0
+		if battle.can_resupply(s):
+			s.weapons[0].reserve = s.weapons[0].def.reserve
+			s.weapon_index = 0
+			s.grenades = maxi(s.grenades, s.role_grenades)
+
+
+func _choose_state(s: Soldier) -> void:
+	var now: float = battle.now
+	var threatened: bool = now - s.threat_time < 5.0
+	var bounding: bool = s.squad.is_bounding(s, now)
+
+	if s.state == Soldier.State.RETREAT and now < s.state_until and threatened:
+		return
+	if s.health < 38.0 and threatened and s.state != Soldier.State.RETREAT and now > s.next_cover_search:
+		s.next_cover_search = now + 6.0
+		if _take_cover(s, 32.0, true):
+			s.state = Soldier.State.RETREAT
+			s.state_until = now + 9.0
+			return
+	if s.state == Soldier.State.COVER:
+		var useful: bool = s.cover != null and s.cover.protection(s.threat_pos) > 0.15
+		var ordered_on: bool = bounding and s.suppression < 0.35 and not s.target_visible
+		if threatened and useful and not ordered_on and now < s.state_until:
+			return
+	elif threatened and now > s.next_cover_search:
+		var wants: bool = s.suppression > 0.55 or (s.target_visible and not bounding)
+		if wants:
+			s.next_cover_search = now + 3.0
+			if _take_cover(s, 26.0 if s.suppression > 0.55 else 15.0, false):
+				s.state = Soldier.State.COVER
+				s.state_until = now + battle.rng.randf_range(8.0, 15.0)
+				return
+	if s.cover != null:
+		s.leave_cover()
+		s.clear_path()
+	s.state = Soldier.State.ENGAGE if s.target_visible else Soldier.State.ADVANCE
+
+
+func _take_cover(s: Soldier, radius: float, away: bool) -> bool:
+	var cp: CoverPoint = battle.map.find_cover(s, s.pos, s.threat_pos, radius, away)
+	if cp == null:
+		return false
+	s.leave_cover()
+	s.cover = cp
+	cp.user = s
+	system.request_path(s, cp.pos)
+	return true
+
+
+func _choose_goal(s: Soldier) -> void:
+	var now: float = battle.now
+	if s.state == Soldier.State.COVER or s.state == Soldier.State.RETREAT:
+		s.speed_scale = 1.2
+		return
+	var squad: Squad = s.squad
+	var bounding: bool = squad.is_bounding(s, now)
+	s.speed_scale = squad.pace_for(s, squad.goal_for(s))
+	if s.state == Soldier.State.ENGAGE:
+		# The holding fireteam stops to shoot; the bounding one presses on while firing.
+		var close: bool = Squad.flat_distance(s.pos, s.threat_pos) < 14.0
+		if not bounding or close or s.weapon().def.id == "sniper":
+			s.clear_path()
+			return
+		s.speed_scale = 0.62
+	var goal: Vector3 = squad.goal_for(s)
+	var at_goal: bool = Squad.flat_distance(s.pos, goal) < 2.5
+	if at_goal:
+		var hunt: Soldier = _find_intruder(s)
+		if hunt != null and now - s.idle_since > 2.5:
+			goal = hunt.pos
+			at_goal = false
+	else:
+		s.idle_since = now
+	if at_goal:
+		return
+	if not s.path_pending and (not s.has_path() or Squad.flat_distance(s.path_goal, goal) > 6.0):
+		system.request_path(s, goal)
+
+
+## Stops both sides sitting out of sight of each other on the same objective.
+func _find_intruder(s: Soldier) -> Soldier:
+	var p: CapturePoint = s.squad.point
+	if p == null or p.enemies_of(s.team) == 0 or s.squad.has_waypoint:
+		return null
+	var best: Soldier = null
+	var best_d: float = 1.0e9
+	for e: Soldier in system.near_segment(p.pos, p.pos, p.radius):
+		if e.alive and e.team != s.team and Squad.flat_distance(e.pos, p.pos) < p.radius:
+			var d: float = e.pos.distance_squared_to(s.pos)
+			if d < best_d:
+				best_d = d
+				best = e
+	return best
+
+
+func _consider_grenade(s: Soldier) -> void:
+	var now: float = battle.now
+	if s.grenades <= 0 or now < s.next_grenade or now < s.squad.next_grenade or now - s.threat_time > 4.0:
+		return
+	var d: float = Squad.flat_distance(s.pos, s.threat_pos)
+	if d < 12.0 or d > 34.0 or s.suppression > 0.6:
+		return
+	# Worth it against someone behind cover, or a group.
+	var group: int = 0
+	for e: Soldier in system.near_segment(s.threat_pos, s.threat_pos, 6.0):
+		if e.alive and Squad.flat_distance(e.pos, s.threat_pos) < 6.0:
+			if e.team == s.team:
+				return
+			group += 1
+	if group == 0 or (s.target_visible and group < 2):
+		return
+	s.next_grenade = now + 12.0
+	s.squad.next_grenade = now + 7.0
+	s.grenades -= 1
+	# Ballistic lob: solve launch speed for a 45 degree throw under grenade gravity.
+	var flat: Vector3 = Vector3(s.threat_pos.x - s.pos.x, 0.0, s.threat_pos.z - s.pos.z).normalized()
+	var drop: float = s.pos.y + 1.6 - s.threat_pos.y
+	var speed: float = sqrt(14.0 * d * d / maxf(d + drop, 4.0))
+	var v: Vector3 = (flat + Vector3.UP).normalized() * speed * battle.rng.randf_range(0.88, 1.03)
+	battle.projectiles.throw_grenade(s, s.eye() + Vector3(0.0, 0.2, 0.0), v)
+
+
+# --- Execution ---------------------------------------------------------------------
+
+func act(s: Soldier, dt: float) -> void:
+	_posture(s)
+	var aim: Vector3 = s.facing()
+	var shooting: bool = s.target != null and s.target_visible and s.target.alive
+	if shooting:
+		aim = _aim_point(s) - s.eye()
+	elif battle.now - s.threat_time < 4.0 and not s.has_path():
+		aim = s.threat_pos + Vector3(0.0, 1.0, 0.0) - s.eye()
+	elif s.vel.length_squared() > 0.5:
+		aim = s.vel
+	elif s.squad.point != null and not s.has_path():
+		# Watch outwards from the objective, with a bias towards the enemy.
+		aim = (s.pos - s.squad.point.pos).normalized() + (battle.base_position(1 - s.team) - s.pos).normalized()
+	var want: float = atan2(-aim.x, -aim.z)
+	var diff: float = wrapf(want - s.yaw, -PI, PI)
+	var turn: float = SoldierSystem.TURN_RATE * dt
+	s.yaw = wrapf(s.yaw + clampf(diff, -turn, turn), -PI, PI)
+	s.pitch = atan2(aim.y, Vector2(aim.x, aim.z).length()) if shooting else 0.0
+	if shooting and absf(diff) < 0.12:
+		_shoot(s, aim)
+
+
+func _posture(s: Soldier) -> void:
+	var now: float = battle.now
+	if s.has_path():
+		s.crouching = false
+		return
+	if s.state == Soldier.State.RETREAT:
+		s.crouching = true
+	elif s.state == Soldier.State.COVER and s.cover != null and s.cover.low:
+		# Pop up, shoot, drop again. Reloading or heavy fire keeps heads down.
+		if s.weapon().reload_left > 0.0 or s.suppression > 0.8:
+			s.crouching = true
+			s.hide_until = now + 0.6
+		elif now > s.peek_until and now > s.hide_until:
+			s.peek_until = now + battle.rng.randf_range(1.8, 3.6)
+			s.hide_until = s.peek_until + battle.rng.randf_range(0.7, 1.8)
+		else:
+			s.crouching = now > s.peek_until
+	elif s.state == Soldier.State.ENGAGE:
+		s.crouching = not s.target_high and Squad.flat_distance(s.pos, s.threat_pos) > 25.0 and s.id % 3 != 0
+	else:
+		s.crouching = now - s.threat_time < 4.0
+
+
+## Leads moving targets and allows for bullet drop.
+func _aim_point(s: Soldier) -> Vector3:
+	var t: Soldier = s.target
+	var point: Vector3 = t.eye() if s.target_high else t.chest()
+	var def: WeaponDef = s.weapon().def
+	var time: float = s.pos.distance_to(t.pos) / def.velocity
+	return point + t.vel * time + Vector3(0.0, 0.5 * def.gravity * time * time, 0.0)
+
+
+func _shoot(s: Soldier, aim: Vector3) -> void:
+	var now: float = battle.now
+	var level: Dictionary = battle.config.level()
+	var w: WeaponState = s.weapon()
+	var on_target: float = now - s.target_since
+	if on_target < float(level["reaction"]) or now < s.next_burst or not w.can_fire():
+		return
+	if s.crouching and s.state == Soldier.State.COVER:
+		return
+	if aim.length() > w.def.ai_range * 1.3:
+		return
+	if s.burst_left <= 0:
+		s.burst_left = battle.rng.randi_range(w.def.burst_min, w.def.burst_max)
+	var error: float = float(level["aim_error"]) * (1.0 + 1.6 * exp(-on_target * 0.9) + s.suppression * 1.2)
+	if s.moving():
+		error *= 1.7
+	if s.crouching:
+		error *= 0.8
+	if w.def.id == "sniper":
+		error *= 0.55
+	# Long shots are harder than angles alone suggest; this keeps firefights at readable distances.
+	error *= 1.0 + aim.length() / 160.0
+	system.fire(s, s.eye() + s.facing() * 0.5, aim.normalized(), error + w.def.spread_ads)
+	s.burst_left -= 1
+	if s.burst_left <= 0:
+		s.next_burst = now + battle.rng.randf_range(w.def.pause_min, w.def.pause_max)

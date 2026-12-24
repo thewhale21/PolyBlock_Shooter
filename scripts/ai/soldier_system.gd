@@ -1,0 +1,326 @@
+class_name SoldierSystem
+extends RefCounted
+## Owns every combatant: roster, spatial hash, path queue, movement, damage and respawning.
+## Decisions live in SoldierBrain; this class only carries them out.
+##
+## Cost control:
+##  - bodies move at 30 Hz, half of them each physics tick
+##  - brains run about 4 times a second near the player and about twice a second far away
+##  - path searches are capped per tick by a queue
+
+signal killed(victim: Soldier, killer: Soldier, label: String, headshot: bool, shove: Vector3)
+signal hurt_player(amount: float, from: Vector3)
+signal player_hit(victim: Soldier, headshot: bool, lethal: bool)
+signal shot(shooter: Soldier, muzzle: Vector3, def: WeaponDef)
+signal spawned(s: Soldier)
+
+const HASH_CELL: float = 10.0
+const PATHS_PER_TICK: int = 4
+const PATH_BUDGET_USEC: int = 1200
+const RUN_SPEED: float = 5.2
+const TURN_RATE: float = 7.0
+
+var battle: Battle
+var brain: SoldierBrain
+var all: Array[Soldier] = []
+var player: Soldier = null
+var path_queue: Array[Soldier] = []
+var paths_done: int = 0
+var paths_failed: int = 0
+
+## Microseconds spent in the current tick, for the F3 display and CHECK.bat.
+var usec_think: int = 0
+var usec_move: int = 0
+var usec_paths: int = 0
+
+var _hash: Dictionary = {}
+var _parity: int = 0
+
+
+func _init(owner_battle: Battle) -> void:
+	battle = owner_battle
+	brain = SoldierBrain.new(owner_battle, self)
+
+
+# --- Roster ------------------------------------------------------------------
+
+func populate() -> void:
+	for team in range(2):
+		var count: int = battle.config.soldiers_per_side
+		if battle.config.with_player and team == battle.config.player_team:
+			count -= 1
+			player = _make_soldier(team)
+			player.is_player = true
+			player.role = "Player"
+		var squad: Squad = null
+		for i in range(count):
+			if i % battle.config.squad_size == 0:
+				squad = Squad.new()
+				squad.id = battle.commanders[team].squads.size()
+				squad.team = team
+				squad.boldness = battle.rng.randf()
+				squad.center = battle.base_position(team)
+				battle.commanders[team].squads.append(squad)
+			var s: Soldier = _make_soldier(team)
+			var role: Dictionary = battle.arsenal.roles[i % battle.arsenal.roles.size()]
+			s.role = str(role["id"])
+			s.role_weapon = str(role["weapon"])
+			s.role_grenades = int(role["grenades"])
+			s.squad = squad
+			s.slot = squad.members.size()
+			squad.members.append(s)
+
+
+func _make_soldier(team: int) -> Soldier:
+	var s: Soldier = Soldier.new()
+	s.id = all.size()
+	s.team = team
+	all.append(s)
+	return s
+
+
+func give_kit(s: Soldier, ids: Array, grenade_count: int) -> void:
+	s.weapons.clear()
+	for id in ids:
+		s.weapons.append(battle.arsenal.make(id))
+	s.weapon_index = 0
+	s.grenades = grenade_count
+
+
+func spawn(s: Soldier, where: Vector3) -> void:
+	s.alive = true
+	s.health = 100.0
+	s.pos = where
+	s.render_pos = where
+	s.vel = Vector3.ZERO
+	s.push = Vector3.ZERO
+	var look: Vector3 = battle.base_position(1 - s.team) - where
+	s.yaw = atan2(-look.x, -look.z)
+	s.render_yaw = s.yaw
+	s.crouching = false
+	s.state = Soldier.State.ADVANCE
+	s.suppression = 0.0
+	s.target = null
+	s.target_visible = false
+	s.threat_time = -100.0
+	s.last_hurt = -100.0
+	s.idle_since = battle.now
+	s.stuck_time = 0.0
+	s.last_progress_pos = where
+	s.next_think = battle.now + battle.rng.randf() * 0.3
+	s.leave_cover()
+	s.clear_path()
+	spawned.emit(s)
+
+
+## Safest useful spawn for a team: the friendly objective closest to `near_to` that has no enemies about.
+func spawn_position(team: int, near_to: Vector3) -> Vector3:
+	var best: Vector3 = battle.base_position(team)
+	var best_d: float = Squad.flat_distance(best, near_to)
+	for p in battle.rules.points:
+		if p.team != team or p.enemies_of(team) > 0:
+			continue
+		var d: float = Squad.flat_distance(p.pos, near_to)
+		if d < best_d and not enemy_within(team, p.pos, 55.0):
+			best_d = d
+			best = p.pos
+	return scatter_spawn(best)
+
+
+func scatter_spawn(around: Vector3) -> Vector3:
+	var angle: float = battle.rng.randf() * TAU
+	var dist: float = 3.0 + battle.rng.randf() * 11.0
+	var free: Vector2 = battle.map.nav.nearest_free(around.x + cos(angle) * dist, around.z + sin(angle) * dist)
+	return battle.map.ground(free.x, free.y)
+
+
+func enemy_within(team: int, where: Vector3, radius: float) -> bool:
+	for s: Soldier in near_segment(where, where, radius):
+		if s.alive and s.team != team and Squad.flat_distance(s.pos, where) < radius:
+			return true
+	return false
+
+
+# --- Spatial hash --------------------------------------------------------------
+
+func rebuild_hash() -> void:
+	_hash.clear()
+	for s in all:
+		if not s.alive:
+			continue
+		var key: Vector2i = Vector2i(int(floorf(s.pos.x / HASH_CELL)), int(floorf(s.pos.z / HASH_CELL)))
+		if _hash.has(key):
+			_hash[key].append(s)
+		else:
+			_hash[key] = [s]
+
+
+## Everyone in the hash cells touched by the segment's bounds grown by `margin`. Callers do the exact test.
+func near_segment(a: Vector3, b: Vector3, margin: float) -> Array:
+	var out: Array = []
+	var x0: int = int(floorf((minf(a.x, b.x) - margin) / HASH_CELL))
+	var x1: int = int(floorf((maxf(a.x, b.x) + margin) / HASH_CELL))
+	var z0: int = int(floorf((minf(a.z, b.z) - margin) / HASH_CELL))
+	var z1: int = int(floorf((maxf(a.z, b.z) + margin) / HASH_CELL))
+	for x in range(x0, x1 + 1):
+		for z in range(z0, z1 + 1):
+			var key: Vector2i = Vector2i(x, z)
+			if _hash.has(key):
+				out.append_array(_hash[key])
+	return out
+
+
+# --- Per-tick update -----------------------------------------------------------
+
+func tick(dt: float) -> void:
+	usec_think = 0
+	usec_move = 0
+	rebuild_hash()
+	_parity = 1 - _parity
+	var focus: Vector3 = battle.focus
+	for s in all:
+		if not s.alive:
+			if not s.is_player and battle.now >= s.respawn_at and not battle.rules.over:
+				_respawn_ai(s)
+			continue
+		s.suppression = maxf(0.0, s.suppression - dt * 0.28)
+		if battle.now - s.last_hurt > 7.0 and s.health < 100.0:
+			s.health = minf(100.0, s.health + dt * 9.0)
+		if s.is_player:
+			continue
+		if battle.now >= s.next_think:
+			var near: bool = Squad.flat_distance(s.pos, focus) < 140.0
+			s.next_think = battle.now + (0.22 if near else 0.45) + battle.rng.randf() * 0.06
+			var t0: int = Time.get_ticks_usec()
+			brain.think(s)
+			usec_think += Time.get_ticks_usec() - t0
+		if s.id % 2 == _parity:
+			var t1: int = Time.get_ticks_usec()
+			var step: float = dt * 2.0
+			s.weapon().tick(step)
+			brain.act(s, step)
+			_move(s, step)
+			usec_move += Time.get_ticks_usec() - t1
+	var t2: int = Time.get_ticks_usec()
+	_serve_paths()
+	usec_paths = Time.get_ticks_usec() - t2
+
+
+func _respawn_ai(s: Soldier) -> void:
+	give_kit(s, [s.role_weapon, "pistol"], s.role_grenades)
+	var near_to: Vector3 = s.squad.center
+	if s.squad.point != null:
+		near_to = s.squad.point.pos
+	spawn(s, spawn_position(s.team, near_to))
+
+
+# --- Movement ------------------------------------------------------------------
+
+func request_path(s: Soldier, to: Vector3) -> void:
+	s.path_goal = to
+	if not s.path_pending:
+		s.path_pending = true
+		path_queue.append(s)
+
+
+func _serve_paths() -> void:
+	var n: int = mini(PATHS_PER_TICK, path_queue.size())
+	var began: int = Time.get_ticks_usec()
+	for i in range(n):
+		var s: Soldier = path_queue.pop_front()
+		s.path_pending = false
+		if not s.alive:
+			continue
+		s.path = battle.map.nav.find_path(s.pos, s.path_goal)
+		s.path_index = 0
+		paths_done += 1
+		if s.path.is_empty():
+			paths_failed += 1
+		if Time.get_ticks_usec() - began > PATH_BUDGET_USEC:
+			break
+
+
+func _move(s: Soldier, dt: float) -> void:
+	var wish: Vector3 = Vector3.ZERO
+	if s.has_path():
+		var node: Vector2 = s.path[s.path_index]
+		var to: Vector2 = node - Vector2(s.pos.x, s.pos.z)
+		var last: bool = s.path_index == s.path.size() - 1
+		if to.length() < (0.35 if last else 0.9):
+			s.path_index = battle.map.nav.advance(s.path, s.path_index, Vector2(s.pos.x, s.pos.z))
+		else:
+			var d: Vector2 = to.normalized()
+			wish = Vector3(d.x, 0.0, d.y) * RUN_SPEED * s.speed_scale
+			if s.crouching:
+				wish *= 0.45
+	wish += s.push
+	s.vel = s.vel.lerp(wish, minf(1.0, dt * 9.0))
+	if s.vel.length_squared() < 0.01:
+		s.stuck_time = 0.0
+		return
+	var nx: float = s.pos.x + s.vel.x * dt
+	var nz: float = s.pos.z + s.vel.z * dt
+	var nav: NavGrid = battle.map.nav
+	if nav.is_blocked(nx, nz) and not nav.is_blocked(s.pos.x, s.pos.z):
+		# Slide along whichever axis is still open.
+		if not nav.is_blocked(nx, s.pos.z):
+			nz = s.pos.z
+		elif not nav.is_blocked(s.pos.x, nz):
+			nx = s.pos.x
+		else:
+			nx = s.pos.x
+			nz = s.pos.z
+	s.pos = Vector3(nx, battle.map.height_at(nx, nz), nz)
+	if s.has_path():
+		s.stuck_time += dt
+		if s.stuck_time > 1.2:
+			if Squad.flat_distance(s.pos, s.last_progress_pos) < 0.6:
+				request_path(s, s.path_goal)
+			s.last_progress_pos = s.pos
+			s.stuck_time = 0.0
+
+
+# --- Combat results --------------------------------------------------------------
+
+func fire(s: Soldier, from: Vector3, dir: Vector3, spread: float) -> void:
+	s.weapon().consume()
+	s.last_fired = battle.now
+	battle.projectiles.fire(s, from, dir, spread)
+	shot.emit(s, from, s.weapon().def)
+
+
+func suppress(s: Soldier, amount: float, source: Vector3) -> void:
+	s.suppression = minf(1.0, s.suppression + amount)
+	if not s.target_visible:
+		s.threat_pos = source
+		s.threat_time = battle.now
+
+
+func hurt(s: Soldier, amount: float, attacker: Soldier, shove: Vector3, label: String, headshot: bool) -> void:
+	if not s.alive or battle.rules.over:
+		return
+	if s.is_player:
+		amount *= float(battle.config.level()["player_damage"])
+		hurt_player.emit(amount, attacker.pos)
+	s.health -= amount
+	s.last_hurt = battle.now
+	suppress(s, 0.3, attacker.pos)
+	var lethal: bool = s.health <= 0.0
+	if attacker.is_player and attacker != s:
+		player_hit.emit(s, headshot, lethal)
+	if lethal:
+		_kill(s, attacker, label, headshot, shove)
+
+
+func _kill(s: Soldier, attacker: Soldier, label: String, headshot: bool, shove: Vector3) -> void:
+	s.alive = false
+	s.health = 0.0
+	s.deaths += 1
+	s.leave_cover()
+	s.clear_path()
+	s.target = null
+	s.target_visible = false
+	s.respawn_at = battle.now + battle.config.respawn_delay + battle.rng.randf() * 3.0
+	if attacker != s and attacker.team != s.team:
+		attacker.kills += 1
+	killed.emit(s, attacker, label, headshot, shove)
