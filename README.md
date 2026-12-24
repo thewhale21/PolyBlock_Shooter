@@ -1,4 +1,4 @@
-# Salient (working title)
+# PolyBlock Shooter
 
 A single-player sandbox military FPS: you are one soldier in an AI-driven war. Built with Godot 4.8 and GDScript.
 

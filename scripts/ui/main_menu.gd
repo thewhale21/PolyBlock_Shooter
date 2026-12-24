@@ -15,7 +15,7 @@ func _ready() -> void:
 	add_child(panel)
 	var box: VBoxContainer = UiKit.column(12)
 	panel.add_child(box)
-	box.add_child(UiKit.label("SALIENT", 54))
+	box.add_child(UiKit.label("POLYBLOCK SHOOTER", 38))
 	box.add_child(UiKit.label("Conquest at Harrow Valley", 18, Color(0.75, 0.78, 0.74)))
 	_slider(box, "Soldiers per side", 12, 128, 4, config.soldiers_per_side, _set_soldiers)
 	_slider(box, "Tickets", 50, 1000, 50, config.tickets, _set_tickets)
