@@ -18,7 +18,16 @@ var pitch: float = 0.0
 var health: float = 100.0
 var last_hurt: float = -100.0
 var crouching: bool = false
+var prone: bool = false
+## Sideways offset of the head when leaning round a corner.
+var lean: Vector3 = Vector3.ZERO
 var speed_scale: float = 1.0
+
+# Knocked off their feet: flying, then lying for a moment
+var airborne: bool = false
+var fling: Vector3 = Vector3.ZERO
+var down_until: float = 0.0
+var lying: float = 0.0
 
 # Kit
 var role: String = "Rifleman"
@@ -28,6 +37,16 @@ var weapon_index: int = 0
 var grenades: int = 0
 var role_grenades: int = 0
 var next_resupply: float = 0.0
+var gear: String = "launcher"
+var gear_left: int = 0
+## Health still to come from a medic bag.
+var mending: float = 0.0
+## The player's class; empty for the AI, whose `role` says the same thing.
+var calling: String = ""
+## Where a fallen friend lies that this medic is on the way to, or null.
+var patient: Variant = null
+## Spawn protection for the player, ended early by firing.
+var safe_until: float = -1.0
 
 # Mind
 var squad: Squad = null
@@ -43,6 +62,7 @@ var threat_pos: Vector3 = Vector3.ZERO
 var threat_time: float = -100.0
 var suppression: float = 0.0
 var last_fired: float = -100.0
+var last_thrown: float = -100.0
 var burst_left: int = 0
 var next_burst: float = 0.0
 var peek_until: float = 0.0
@@ -73,10 +93,52 @@ var idle_since: float = 0.0
 var stuck_time: float = 0.0
 var last_progress_pos: Vector3 = Vector3.ZERO
 
+# Upstairs. `loft` is the building being climbed or occupied; `climb` the points still to walk through.
+var loft: Variant = null
+var post: Variant = null
+var stair_goal: Variant = null
+var climb: Array = []
+var climb_index: int = 0
+var descending: bool = false
+var loft_since: float = 0.0
+var next_loft: float = 0.0
+var swept: bool = false
+
+# Sidestepping a friend who is in the line of fire
+var dodge: Vector3 = Vector3.ZERO
+var dodge_until: float = 0.0
+var masked_since: float = -1.0
+
+# Fieldcraft: lying down, hopping over a low wall, smoke carried
+var prone_until: float = 0.0
+var next_prone: float = 0.0
+var hop: Variant = null
+var next_hop: float = 0.0
+var smokes: int = 0
+
+# Buildings: a window being held, and an assault being taken part in
+var nest: CoverPoint = null
+var nest_until: float = 0.0
+var next_nest: float = 0.0
+var breach: Variant = null
+var breach_spot: int = 0
+var next_breach: float = 0.0
+
+# Marked by the other side until this time; the flag says whether the player did it.
+var marked_until: float = -1.0
+var marked_by_player: bool = false
+## Harm done by the player to someone else's kill.
+var player_harm: float = 0.0
+
 # Presentation only
 var render_pos: Vector3 = Vector3.ZERO
 var render_yaw: float = 0.0
+var render_vel: Vector3 = Vector3.ZERO
 var stride: float = 0.0
+var pose_aim: float = 0.0
+var last_step: int = 0
+var pose_kneel: float = 0.0
+var pose_pitch: float = 0.0
 
 # Score
 var kills: int = 0
@@ -89,14 +151,20 @@ func weapon() -> WeaponState:
 
 
 func height() -> float:
+	if airborne or down_until > 0.0:
+		return 0.6
+	if prone:
+		return 0.55
 	return 1.15 if crouching else 1.8
 
 
 func eye() -> Vector3:
-	return pos + Vector3(0.0, 1.0 if crouching else 1.62, 0.0)
+	return pos + lean + Vector3(0.0, 0.38 if prone else (1.0 if crouching else 1.62), 0.0)
 
 
 func chest() -> Vector3:
+	if prone:
+		return pos + Vector3(0.0, 0.28, 0.0)
 	return pos + Vector3(0.0, 0.7 if crouching else 1.2, 0.0)
 
 
@@ -106,6 +174,10 @@ func facing() -> Vector3:
 
 func moving() -> bool:
 	return vel.length_squared() > 1.0
+
+
+func climbing() -> bool:
+	return climb_index < climb.size()
 
 
 func leave_cover() -> void:
@@ -121,3 +193,14 @@ func clear_path() -> void:
 
 func has_path() -> bool:
 	return path_index < path.size()
+
+
+const NAMES: Array = ["Abara", "Aldous", "Amsel", "Baptiste", "Barros", "Bellamy", "Brandt", "Calloway", "Castellan", "Cho", "Corrigan", "Dragomir",
+	"Duarte", "Eklund", "Espinoza", "Fairweather", "Farouk", "Fontaine", "Galanis", "Grubb", "Hakimi", "Halloran", "Ibarra", "Ivanko", "Jansen",
+	"Kaplan", "Kessler", "Kimura", "Lindqvist", "Lovell", "Maddox", "Marchetti", "Mbeki", "Moreau", "Nakata", "Novak", "Okafor", "Osei", "Pacheco",
+	"Petrov", "Quill", "Rahimi", "Reyes", "Rowntree", "Sadowski", "Sato", "Sorensen", "Tamm", "Teague", "Ulrich", "Vasko", "Vaughn", "Weller",
+	"Wojcik", "Yilmaz", "Zeller", "Zubiri"]
+
+
+func title() -> String:
+	return "You" if is_player else role + " " + NAMES[(id * 23 + 5) % NAMES.size()]

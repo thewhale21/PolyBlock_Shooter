@@ -1,0 +1,13 @@
+{
+  "name": "Tiny Arena",
+  "about": "An example mod map. Small, flat and quick.",
+  "size": 320,
+  "relief": 3,
+  "bases": [{"x": 0, "z": 124}, {"x": 0, "z": -124}],
+  "points": [{"name": "Middle", "x": 0, "z": 0, "r": 18}, {"name": "Left", "x": -70, "z": 20, "r": 16}, {"name": "Right", "x": 70, "z": -20, "r": 16}],
+  "vehicles": [{"type": "light_tank", "team": 0, "x": 20, "z": 134}, {"type": "light_tank", "team": 1, "x": -20, "z": -134}],
+  "roads": [[[0, 124], [0, -124]], [[-70, 20], [0, 0], [70, -20]]],
+  "forests": [[0, 0, 140, 60]],
+  "structures": [["house", -16, 12, 10, 10, 0], ["house", 16, -12, 10, 10, 0], ["sandbags", 0, 10, 6, 0, 0], ["sandbags", 0, -10, 6, 0, 0],
+    ["rocks", -40, 0, 0, 0, 0], ["rocks", 40, 0, 0, 0, 0], ["wall", -70, 30, 12, 0, 0], ["wall", 70, -30, 12, 0, 0], ["drums", 8, 6, 0, 0, 0]]
+}

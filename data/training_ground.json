@@ -1,0 +1,18 @@
+{
+  "name": "Training ground",
+  "about": "Somewhere quiet to learn.",
+  "size": 320,
+  "relief": 3.0,
+  "height": 2.0,
+  "seed": 9,
+  "rim": 16.0,
+  "symmetry": "point",
+  "bases": [{"x": 0, "z": 122}, {"x": 0, "z": -122}],
+  "points": [{"name": "The Yard", "x": 0, "z": 20, "r": 18}],
+  "vehicles": [{"type": "car", "team": 0, "x": 34, "z": 70}, {"type": "tank", "team": 0, "x": 48, "z": 70}, {"type": "gunship", "team": 0, "x": 72, "z": 78}],
+  "hills": [[-110, -60, 50, 8], [110, -70, 50, 8]],
+  "roads": [[[0, 122], [0, 20]], [[34, 84], [60, 84], [84, 40], [60, -10], [20, 0], [0, 20]]],
+  "forests": [[-120, 40, 30, 40], [126, 20, 24, 30], [-60, -120, 40, 40], [70, -124, 34, 34]],
+  "structures": [["wall", -4, 86, 12, 0, 0], ["house", -30, 64, 14, 10, 0], ["sandbags", -8, 40, 6, 0, 0], ["sandbags", 8, 40, 6, 0, 0], ["wall", -20, 0, 16, 0, 0], ["sandbags", 4, -22, 6, 0, 0], ["sandbags", -16, -22, 6, 0, 0], ["barrier", -30, -44, 6, 0, 0], ["barrier", 0, -52, 6, 0, 0], ["crates", 20, 30, 0, 0, 0], ["rocks", 40, -60, 0, 0, 0], ["bunker", -50, -20, 10, 6, 0], ["crates", 16, 104, 0, 0, 0], ["containers", -46, 100, 0, 0, 0]],
+  "theme": {"cloud": 0.35, "grass_tall": 0.8}
+}

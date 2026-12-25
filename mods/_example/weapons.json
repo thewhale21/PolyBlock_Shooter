@@ -1,0 +1,6 @@
+{
+  "weapons": [
+    {"id": "ar_heavy", "like": "ar", "name": "Raven battle rifle", "damage": 41, "rpm": 420, "mag": 20, "recoil": 0.018, "pitch": 0.8},
+    {"id": "pistol", "damage": 34}
+  ]
+}

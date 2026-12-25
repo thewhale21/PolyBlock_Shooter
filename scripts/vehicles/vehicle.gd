@@ -8,6 +8,10 @@ var team: int = 0
 var home_team: int = 0
 var home: Vector3 = Vector3.ZERO
 var home_yaw: float = 0.0
+## Placed by the player in Sandbox; never respawns.
+var temporary: bool = false
+## Sent by the last push: not replaced either, but the AI may crew it.
+var issued: bool = false
 var alive: bool = false
 var respawn_at: float = 0.0
 var health: float = 100.0
@@ -21,6 +25,31 @@ var speed: float = 0.0
 var throttle: float = 0.0
 var steer: float = 0.0
 
+# Flight and water
+var vel: Vector3 = Vector3.ZERO
+var pitch: float = 0.0
+var roll: float = 0.0
+var prev_pitch: float = 0.0
+var prev_roll: float = 0.0
+var power: float = 0.0
+var grounded: bool = true
+var lift: float = 0.0
+var next_bump: float = 0.0
+var strafe: float = 0.0
+var aim_dir: Vector3 = Vector3.FORWARD
+var orbit: float = 0.0
+var breaking: bool = false
+var break_until: float = 0.0
+## This attack is made at treetop height.
+var low_run: bool = false
+## A plane coming home: 0 not landing, 1 joining the circuit, 2 on the approach, 3 rolling, 4 parked and being seen to.
+var landing: int = 0
+var landing_since: float = 0.0
+var took_off_at: float = 0.0
+var landings: int = 0
+var prey: Vehicle = null
+var prey_soldier: Soldier = null
+
 var crew: Array = []
 var claims: Array = []
 var guns: Array[VehicleGun] = []
@@ -28,6 +57,7 @@ var guns: Array[VehicleGun] = []
 # Orders from the player when aboard
 var player_aim: Vector3 = Vector3.ZERO
 var player_fire: bool = false
+var player_alt: bool = false
 
 # AI driver
 var departed: bool = false
@@ -49,9 +79,16 @@ var squeeze_until: float = -1.0
 var empty_since: float = 0.0
 var ready_since: float = 0.0
 
+## What last hurt it, for the self-test and for bug reports.
+var last_harm: String = ""
+# Marked by the other side until this time; the flag says whether the player did it.
+var marked_until: float = -1.0
+var marked_by_player: bool = false
+
 # Presentation only
 var render_pos: Vector3 = Vector3.ZERO
 var render_yaw: float = 0.0
+var render_basis: Basis = Basis.IDENTITY
 
 
 func forward() -> Vector3:
@@ -62,7 +99,29 @@ func right() -> Vector3:
 	return Vector3(cos(yaw), 0.0, -sin(yaw))
 
 
+func flies() -> bool:
+	return def.move == "heli" or def.move == "plane"
+
+
+func airborne() -> bool:
+	return flies() and not grounded
+
+
+## Where the nose points, including pitch.
+func nose() -> Vector3:
+	return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
+
+
+func has_gun_at(seat: int) -> bool:
+	for g in guns:
+		if g.seat == seat:
+			return true
+	return false
+
+
 func velocity() -> Vector3:
+	if flies():
+		return vel
 	return forward() * speed
 
 
@@ -124,4 +183,6 @@ func hit_fraction(from: Vector3, to: Vector3, grow: float) -> float:
 ## Whether a ground position lies under the hull, grown by `margin`.
 func covers(p: Vector3, margin: float) -> bool:
 	var o: Vector3 = p - pos
+	if absf(o.y) > 3.5:
+		return false
 	return absf(o.dot(right())) < def.size.x * 0.5 + margin and absf(o.dot(forward())) < def.size.z * 0.5 + margin

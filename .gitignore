@@ -1,6 +1,8 @@
-.godot/
-logs/*
 !logs/.gdignore
 *.import
-export/
+.godot/
 Godot_v4*
+export/
+logs/*
+override.cfg
+photos/

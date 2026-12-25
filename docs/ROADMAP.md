@@ -1,21 +1,30 @@
 # Roadmap
 
-Each stage should be playable before the next begins.
-
-| Stage | Contents | Main risk |
+| Stage | Contents | State |
 |---|---|---|
-| 1. Foundation (done) | Map, factions, player, weapons, squads, conquest, setup menu | Feel and tuning |
-| 2. Ground vehicles (this version) | Scout car, truck, carrier, tank. AI crews and rocket troops | Vehicle pathfinding needs its own wider grid |
-| 3. Physics | Jointed ragdolls, knock-down from blasts, destructible walls and props | Destruction must update navigation and cover |
-| 4. Air | Helicopters, then planes. Larger map | AI flying; view distance |
-| 5. Modes and maps | Team Deathmatch, Point Defence, full Sandbox setup. Desert, coast, urban | Match rules need splitting per mode |
-| 6. Water and modding | Boats. User folders for maps, weapons and factions | Validating user files |
+| 1. Foundation | Infantry, squads, conquest | Done |
+| 2. Ground vehicles | Scout car, truck, carrier, tank | Done |
+| 3. Modes and sandbox | Five modes, uneven armies, allowed weapons and vehicles | Done |
+| 4. Physics | Ragdolls, knock-down, destruction, loose objects | Done |
+| 5. Air | Two helicopters, two planes, flak | Done |
+| 6. Maps and boats | Four more maps, landing and patrol boats | Done |
+| 7. Custom content | Mods, saved setups | Done |
+| 8. Visuals | Detailed models, soldier and first-person animation, new effects, sky, water, grass | Done, needs play-testing |
+| 9. Control | In-battle sound and picture settings, vehicles on the deploy screen | Done |
+| 10. Review fixes | New sounds, squad orders, map, gear, night and weather, scoring, melee, key changes | Done, needs play-testing |
+| 11. Battlefield feel | Upstairs, friendly rounds stopped, planes that land, death camera, command wheel, spotting, squad spawning, mortars, assists | Done, needs play-testing |
+| 12. War | Classes and unlocks, medics who revive, Breakthrough, campaign, slide, vault, lean and prone, craters, wall holes, falling bridges, radio, photo mode, controller, map editor | Done, needs play-testing |
+| 13. Smarter war | Soldiers who lie down, vault, use smoke, hold windows and storm buildings; low-flying pilots; three maps; long campaign; training; cheaper graphics; Windows build | Done, needs play-testing |
+| 14. Polish | Balance and speed from play-testing | Next |
 
 ## Known gaps
 
-- One map and one mode.
-- Vehicles do not block sight or AI fire, and cannot knock down trees or walls.
-- Passengers cannot shoot. AI drivers occasionally clip scenery to get unstuck.
-- Sounds are synthesised placeholders and models are simple boxes.
-- The dead are single tumbling bodies, not jointed ragdolls.
-- Soldiers use the ground floor only and cannot jump or climb.
+- Warehouses have no upstairs.
+- A bridge with an objective on it always stands, so neither side can be cut off. The others are mended after two and a half minutes.
+- AI soldiers do not slide or lean.
+- The radio is spoken by a Windows voice unless somebody records the messages.
+- The Windows build is not signed, so Windows warns about it.
+- Sounds are synthesised by `tools/make_sounds.py`. Models and textures are generated in code; there are no recordings or art files.
+- AI soldiers share bandages and spare ammunition only when the player asks through the command wheel.
+- Uneven maps, piers and individual colours still need a text editor.
+- Multiplayer is not planned: the battle would have to be rebuilt around a server.

@@ -7,6 +7,9 @@ enum Order { ATTACK, DEFEND, REGROUP }
 
 var id: int = 0
 var team: int = 0
+## The player, for the one squad that takes orders from them; `led` is on while an order stands.
+var leader: Soldier = null
+var led: bool = false
 var members: Array[Soldier] = []
 var order: int = Order.ATTACK
 var point: CapturePoint = null
@@ -21,6 +24,9 @@ var contact_pos: Vector3 = Vector3.ZERO
 var moving_team: int = 0
 var next_bound: float = 0.0
 var next_grenade: float = 0.0
+var next_smoke: float = 0.0
+## Everybody presses on together until this time, behind smoke.
+var rush_until: float = 0.0
 var slots: Array[Vector3] = []
 
 
@@ -46,7 +52,7 @@ func in_contact(now: float) -> bool:
 
 ## True when this soldier's fireteam should press forward rather than hold and fire.
 func is_bounding(s: Soldier, now: float) -> bool:
-	return not in_contact(now) or s.slot % 2 == moving_team
+	return now < rush_until or not in_contact(now) or s.slot % 2 == moving_team
 
 
 func report_contact(where: Vector3, now: float) -> void:

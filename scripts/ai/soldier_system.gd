@@ -12,6 +12,8 @@ signal killed(victim: Soldier, killer: Soldier, label: String, headshot: bool, s
 signal hurt_player(amount: float, from: Vector3)
 signal player_hit(victim: Soldier, headshot: bool, lethal: bool)
 signal shot(shooter: Soldier, muzzle: Vector3, def: WeaponDef)
+## The player was thrown by a blast; the controller applies it.
+signal player_flung(velocity: Vector3)
 signal spawned(s: Soldier)
 
 const HASH_CELL: float = 10.0
@@ -46,7 +48,7 @@ func _init(owner_battle: Battle) -> void:
 
 func populate() -> void:
 	for team in range(2):
-		var count: int = battle.config.soldiers_per_side
+		var count: int = int(battle.config.soldiers[team])
 		if battle.config.with_player and team == battle.config.player_team:
 			count -= 1
 			player = _make_soldier(team)
@@ -64,12 +66,22 @@ func populate() -> void:
 			var s: Soldier = _make_soldier(team)
 			var role: Dictionary = battle.arsenal.roles[i % battle.arsenal.roles.size()]
 			s.role = str(role["id"])
-			s.role_weapon = str(role["weapon"])
+			s.role_weapon = _permitted(str(role["weapon"]))
 			s.role_second = str(role.get("second", "pistol"))
 			s.role_grenades = int(role["grenades"])
 			s.squad = squad
 			s.slot = squad.members.size()
 			squad.members.append(s)
+
+
+## The role's weapon if the battle allows it, otherwise the first allowed primary.
+func _permitted(id: String) -> String:
+	if battle.config.allows_weapon(id):
+		return id
+	for other in battle.arsenal.ids_for_slot("primary"):
+		if battle.config.allows_weapon(other):
+			return other
+	return id
 
 
 func _make_soldier(team: int) -> Soldier:
@@ -99,6 +111,16 @@ func spawn(s: Soldier, where: Vector3) -> void:
 	s.yaw = atan2(-look.x, -look.z)
 	s.render_yaw = s.yaw
 	s.crouching = false
+	s.prone = false
+	s.lean = Vector3.ZERO
+	s.patient = null
+	s.hop = null
+	s.prone_until = 0.0
+	s.smokes = 1 if not s.is_player and (s.slot == 0 or s.role == "Medic") else 0
+	battle.rooms.release(s)
+	s.airborne = false
+	s.down_until = 0.0
+	s.lying = 0.0
 	s.state = Soldier.State.ADVANCE
 	s.suppression = 0.0
 	s.target = null
@@ -107,12 +129,20 @@ func spawn(s: Soldier, where: Vector3) -> void:
 	s.last_hurt = -100.0
 	s.idle_since = battle.now
 	s.stuck_time = 0.0
+	s.mending = 0.0
+	# Nobody is shot while still finding their feet at their own base.
+	var at_base: bool = Squad.flat_distance(where, battle.base_position(s.team)) < 30.0
+	s.safe_until = battle.now + (2.5 if s.is_player else (3.0 if at_base else -1.0))
 	s.last_progress_pos = where
 	s.next_think = battle.now + battle.rng.randf() * 0.3
 	s.vehicle = null
 	s.sheltered = false
 	s.board = null
 	s.rocket_target = null
+	s.dodge_until = 0.0
+	s.marked_until = -1.0
+	s.player_harm = 0.0
+	battle.lofts.release(s)
 	s.leave_cover()
 	s.clear_path()
 	spawned.emit(s)
@@ -123,7 +153,7 @@ func spawn_position(team: int, near_to: Vector3) -> Vector3:
 	var best: Vector3 = battle.base_position(team)
 	var best_d: float = Squad.flat_distance(best, near_to)
 	for p in battle.rules.points:
-		if p.team != team or p.enemies_of(team) > 0:
+		if not battle.rules.mode.is_friendly(p, team):
 			continue
 		var d: float = Squad.flat_distance(p.pos, near_to)
 		if d < best_d and not enemy_within(team, p.pos, 55.0) and not battle.vehicles.enemy_near(team, p.pos, 60.0):
@@ -191,7 +221,14 @@ func tick(dt: float) -> void:
 		s.suppression = maxf(0.0, s.suppression - dt * 0.28)
 		if battle.now - s.last_hurt > 7.0 and s.health < 100.0:
 			s.health = minf(100.0, s.health + dt * 9.0)
-		if s.is_player or s.vehicle != null:
+		if s.is_player or s.team == battle.config.dormant and not s.airborne and s.down_until <= 0.0:
+			continue
+		if s.vehicle != null:
+			if s.id % 2 == _parity:
+				brain.ride(s, dt * 2.0)
+			continue
+		if s.airborne or s.down_until > 0.0:
+			_tumble(s, dt)
 			continue
 		if battle.now >= s.next_think:
 			var near: bool = Squad.flat_distance(s.pos, focus) < 140.0
@@ -205,7 +242,10 @@ func tick(dt: float) -> void:
 			for w in s.weapons:
 				w.tick(step)
 			brain.act(s, step)
-			_move(s, step)
+			if s.loft != null:
+				battle.lofts.move(s, step)
+			else:
+				_move(s, step)
 			usec_move += Time.get_ticks_usec() - t1
 	var t2: int = Time.get_ticks_usec()
 	_serve_paths()
@@ -220,6 +260,8 @@ func _respawn_ai(s: Soldier) -> void:
 	var near_to: Vector3 = s.squad.center
 	if s.squad.point != null:
 		near_to = s.squad.point.pos
+	if s.squad.led and s.squad.leader.alive:
+		near_to = s.squad.leader.pos
 	spawn(s, spawn_position(s.team, near_to))
 
 
@@ -257,6 +299,9 @@ func _serve_paths() -> void:
 
 
 func _move(s: Soldier, dt: float) -> void:
+	if s.hop != null:
+		battle.fieldcraft.move(s, dt)
+		return
 	var wish: Vector3 = Vector3.ZERO
 	if s.has_path():
 		var node: Vector2 = s.path[s.path_index]
@@ -270,6 +315,10 @@ func _move(s: Soldier, dt: float) -> void:
 			if s.crouching:
 				wish *= 0.45
 	wish += s.push
+	if battle.now < s.dodge_until:
+		wish += s.dodge
+	if s.prone:
+		wish *= 0.2
 	s.vel = s.vel.lerp(wish, minf(1.0, dt * 9.0))
 	if s.vel.length_squared() < 0.01:
 		s.stuck_time = 0.0
@@ -300,9 +349,53 @@ func _move(s: Soldier, dt: float) -> void:
 
 func fire(s: Soldier, from: Vector3, dir: Vector3, spread: float) -> void:
 	s.weapon().consume()
-	s.last_fired = battle.now
+	if not s.weapon().def.quiet:
+		s.last_fired = battle.now
+	s.safe_until = -1.0
 	battle.projectiles.launch(s, s.weapon().def, from, dir, spread)
 	shot.emit(s, from, s.weapon().def)
+
+
+## Throws a living soldier. They fly, land, lie dazed for a moment and get up.
+func knock(s: Soldier, shove: Vector3) -> void:
+	if not s.alive or s.vehicle != null:
+		return
+	if s.is_player:
+		player_flung.emit(shove)
+		return
+	s.airborne = true
+	s.fling = shove
+	s.prone = false
+	s.hop = null
+	s.leave_cover()
+	s.clear_path()
+	s.target_visible = false
+
+
+func _tumble(s: Soldier, dt: float) -> void:
+	if not s.airborne:
+		if battle.now > s.down_until:
+			s.down_until = 0.0
+			s.last_progress_pos = s.pos
+			# Knocked about upstairs: find the way down from here.
+			var l: Variant = battle.map.loft_at(s.pos)
+			battle.lofts.release(s)
+			if l != null and battle.map.level_of(l, s.pos.y) >= 0:
+				s.loft = l
+				s.loft_since = battle.now
+		return
+	s.fling -= Vector3(0.0, 15.0 * dt, 0.0)
+	var to: Vector3 = s.pos + s.fling * dt
+	if battle.map.nav.is_blocked(to.x, to.z):
+		s.fling = Vector3(0.0, s.fling.y, 0.0)
+		to = Vector3(s.pos.x, to.y, s.pos.z)
+	var floor_height: float = battle.map.floor_under(Vector3(to.x, s.pos.y, to.z))
+	if to.y <= floor_height and s.fling.y < 0.0:
+		to = Vector3(to.x, floor_height, to.z)
+		s.airborne = false
+		s.down_until = battle.now + battle.rng.randf_range(0.7, 1.5)
+		s.vel = Vector3.ZERO
+	s.pos = to
 
 
 func suppress(s: Soldier, amount: float, source: Vector3) -> void:
@@ -315,10 +408,16 @@ func suppress(s: Soldier, amount: float, source: Vector3) -> void:
 func hurt(s: Soldier, amount: float, attacker: Soldier, shove: Vector3, label: String, headshot: bool) -> void:
 	if not s.alive or battle.rules.over:
 		return
+	if battle.now < s.safe_until and attacker != s:
+		return
 	if s.is_player:
+		if battle.config.invincible and attacker != s:
+			return
 		amount *= float(battle.config.level()["player_damage"])
 		hurt_player.emit(amount, attacker.pos)
 	s.health -= amount
+	if attacker.is_player and attacker != s:
+		s.player_harm += amount
 	s.last_hurt = battle.now
 	suppress(s, 0.3, attacker.pos)
 	var lethal: bool = s.health <= 0.0
@@ -333,6 +432,9 @@ func _kill(s: Soldier, attacker: Soldier, label: String, headshot: bool, shove: 
 	s.health = 0.0
 	s.deaths += 1
 	battle.vehicles.vacate(s)
+	battle.lofts.release(s)
+	battle.rooms.release(s)
+	s.hop = null
 	s.leave_cover()
 	s.clear_path()
 	s.target = null

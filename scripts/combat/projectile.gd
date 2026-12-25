@@ -14,5 +14,6 @@ var blast: float = 0.0
 var damage: float = 0.0
 var pierce: float = 0.0
 var bounces: bool = false
+var smoke: bool = false
 var label: String = ""
 var age: float = 0.0

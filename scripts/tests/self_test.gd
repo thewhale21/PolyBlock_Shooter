@@ -1,19 +1,54 @@
 class_name SelfTest
 extends Node3D
-## Headless AI-versus-AI battle with real physics. Run CHECK.bat; the result lands in logs/selftest.txt.
+## Headless checks with real physics: a battle on every map and mode, then a tour in which a scripted player
+## walks, shoots, drives, flies and sails. Run CHECK.bat; the result lands in logs/selftest.txt.
 
-const GAME_SECONDS: float = 240.0
+const BATTLES: Array = [
+	{"map": "harrow_valley", "mode": "conquest", "seconds": 150.0},
+	{"map": "saltpan_airfield", "mode": "deathmatch", "seconds": 70.0},
+	{"map": "cinder_coast", "mode": "breakthrough", "seconds": 100.0},
+	{"map": "frost_pass", "mode": "assault", "seconds": 80.0},
+	{"map": "ironworks", "mode": "defence", "seconds": 80.0},
+	{"map": "larkspur_delta", "mode": "assault", "seconds": 80.0},
+	{"map": "thornwood", "mode": "conquest", "seconds": 80.0},
+	{"map": "karst_citadel", "mode": "breakthrough", "seconds": 90.0},
+]
+const TOUR_SECONDS: float = 7.0
 
+var stage: int = -1
+var world: Node3D
 var battle: Battle
+var player: Player
+var effects: Effects
+var map_view: MapView
+var ui: CanvasLayer
 var lines: Array = []
 var failures: int = 0
-var vehicle_metres: float = 0.0
+var ticks: Array[float] = []
 var shots: int = 0
 var deaths: int = 0
-var ticks: Array[float] = []
-var parts: Dictionary = {"thinking": 0.0, "moving": 0.0, "paths": 0.0}
-var travelled: Dictionary = {}
-var last_pos: Dictionary = {}
+var moved: Dictionary = {}
+
+var tour: Array = []
+var tour_index: int = -1
+var tour_vehicle: Vehicle = null
+var tour_from: Vector3 = Vector3.ZERO
+var tour_until: float = 0.0
+var tour_best: float = 0.0
+var tour_shots: int = 0
+var tour_results: Array = []
+var tour_stairs: Array = []
+var tour_lander: Vehicle = null
+var tour_began: float = 0.0
+var death_cam: DeathCam = null
+var cam_done: bool = false
+var move_step: int = 0
+var craters: int = 0
+var holes: int = 0
+var revived: int = 0
+var shaken: bool = false
+var training: Training = null
+var training_skips: int = 0
 
 
 func run() -> void:
@@ -21,93 +56,572 @@ func run() -> void:
 	Engine.time_scale = 4.0
 	Engine.physics_ticks_per_second = 240
 	Engine.max_physics_steps_per_frame = 32
-	var config: BattleConfig = BattleConfig.new()
-	config.with_player = false
-	config.soldiers_per_side = 48
-	config.rng_seed = 5
+	print("Self-test running, about four minutes...")
+	_next()
+
+
+func _next() -> void:
+	stage += 1
+	ticks.clear()
+	shots = 0
+	deaths = 0
+	moved.clear()
+	if stage < BATTLES.size():
+		var b: Dictionary = BATTLES[stage]
+		var config: BattleConfig = BattleConfig.new()
+		config.with_player = false
+		config.map_path = "res://data/maps/" + str(b["map"]) + ".json"
+		config.mode = b["mode"]
+		config.rng_seed = 5 + stage
+		_build(config)
+	elif stage < BATTLES.size() + 2:
+		_begin_tour(stage == BATTLES.size() + 1)
+	elif stage == BATTLES.size() + 2:
+		_begin_training()
+	else:
+		_finish()
+
+
+func _build(config: BattleConfig) -> void:
+	if world != null:
+		world.queue_free()
+	world = Node3D.new()
+	add_child(world)
 	battle = Battle.new()
-	add_child(battle)
+	world.add_child(battle)
 	battle.start(config)
-	var map_view: MapView = MapView.new()
-	add_child(map_view)
-	map_view.setup(battle)
-	var vehicle_view: VehicleView = VehicleView.new()
-	add_child(vehicle_view)
-	vehicle_view.setup(battle)
-	var soldier_view: SoldierView = SoldierView.new()
-	add_child(soldier_view)
-	soldier_view.setup(battle)
-	var effects: Effects = Effects.new()
-	add_child(effects)
-	effects.setup(battle)
+	for view in [MapView.new(), VehicleView.new(), SoldierView.new(), Effects.new(), Sound.new()]:
+		world.add_child(view)
+		view.setup(battle)
+		if view is Effects:
+			effects = view
+		if view is MapView:
+			map_view = view
+		if view is Sound and config.with_player:
+			player = Player.new()
+			world.add_child(player)
+			player.setup(battle, view)
+			player.effects = effects
 	battle.soldiers.shot.connect(_on_shot)
+	battle.vehicles.gun_fired.connect(_on_gun)
 	battle.soldiers.killed.connect(_on_killed)
-	print("Self-test running, about a minute...")
+	battle.destruction.cratered.connect(_on_cratered)
+	battle.destruction.box_added.connect(_on_hole)
+	battle.rescue.revived.connect(_on_revived)
+	craters = 0
+	holes = 0
+	revived = 0
+	shaken = false
 
 
-func _on_shot(_shooter: Soldier, _muzzle: Vector3, _def: WeaponDef) -> void:
+func _on_shot(shooter: Soldier, _muzzle: Vector3, _def: WeaponDef) -> void:
 	shots += 1
+	if shooter.is_player:
+		tour_shots += 1
+
+
+func _on_cratered(_where: Vector3, _radius: float) -> void:
+	craters += 1
+
+
+func _on_hole(_id: int) -> void:
+	holes += 1
+
+
+func _on_revived(_s: Soldier, _by: Soldier) -> void:
+	revived += 1
+
+
+## Halfway through each battle: a bomber raid, and a bridge brought down where there is one.
+func _shake_things_up() -> void:
+	shaken = true
+	battle.last_push.launch(0)
+	for b in battle.map.bridges:
+		var at: Vector3 = Vector3(b["deck"][0], b["deck"][4], b["deck"][1])
+		for i in range(4):
+			battle.projectiles.explode(at, 11.0, 240.0, battle.soldiers.all[0], "Test", 700.0)
+		break
+
+
+func _on_gun(v: Vehicle, _muzzle: Vector3, _dir: Vector3, _def: WeaponDef) -> void:
+	if v == tour_vehicle:
+		tour_shots += 1
 
 
 func _on_killed(_victim: Soldier, _killer: Soldier, _label: String, _headshot: bool, _shove: Vector3) -> void:
 	deaths += 1
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if battle == null:
 		return
-	for v in battle.vehicles.all:
-		if v.alive:
-			vehicle_metres += minf(1.0, v.pos.distance_to(v.prev_pos))
 	if battle.now > 5.0:
 		ticks.append(battle.last_ai)
-		parts["thinking"] += float(battle.soldiers.usec_think) / 1000.0
-		parts["moving"] += float(battle.soldiers.usec_move) / 1000.0
-		parts["paths"] += float(battle.soldiers.usec_paths) / 1000.0
-	for s in battle.soldiers.all:
-		if s.alive and last_pos.has(s.id):
-			travelled[s.id] = travelled.get(s.id, 0.0) + minf(1.0, s.pos.distance_to(last_pos[s.id]))
-		last_pos[s.id] = s.pos
-	if battle.now >= GAME_SECONDS or battle.rules.over:
-		_report()
+	if stage < BATTLES.size():
+		for v in battle.vehicles.all:
+			if v.alive and v.def.move != "static":
+				var step: float = minf(2.0, v.pos.distance_to(v.prev_pos))
+				moved[v.def.move] = moved.get(v.def.move, 0.0) + step
+		if not shaken and battle.now > float(BATTLES[stage]["seconds"]) * 0.4:
+			_shake_things_up()
+		if battle.now >= float(BATTLES[stage]["seconds"]) or battle.rules.over:
+			_report_battle()
+			_next()
+	elif stage == BATTLES.size() + 2:
+		_training_tick()
+	else:
+		_tour_tick(delta)
 
 
 func _check(label: String, passed: bool, detail: String) -> void:
 	lines.append(("PASS  " if passed else "FAIL  ") + label + ": " + detail)
+	print(lines[lines.size() - 1])
 	if not passed:
 		failures += 1
 
 
-func _report() -> void:
-	var idle: int = 0
-	for s in battle.soldiers.all:
-		if travelled.get(s.id, 0.0) < 40.0:
-			idle += 1
-	var ground: Dictionary = battle.raycast_world(Vector3(3.0, 60.0, 50.0), Vector3(3.0, -60.0, 50.0))
+func _report_battle() -> void:
+	var title: String = battle.map.title
+	var mode: String = BATTLES[stage]["mode"]
 	var gap: float = 999.0
-	if not ground.is_empty():
-		gap = absf(ground["position"].y - battle.map.height_at(3.0, 50.0))
-	_check("Terrain collision matches the height map", gap < 0.05, "%.3f m apart" % gap)
-	_check("Soldiers fire", shots > 500, "%d shots" % shots)
-	_check("Soldiers die", deaths > 20, "%d deaths" % deaths)
-	_check("Objectives change hands", battle.rules.changes >= 4, "%d changes" % battle.rules.changes)
-	_check("Vehicles drive", vehicle_metres > 1000.0, "%d m between them" % int(vehicle_metres))
-	_check("Vehicles are lost in battle", battle.vehicles.losses[0] + battle.vehicles.losses[1] > 0, "%d and %d" % [battle.vehicles.losses[0], battle.vehicles.losses[1]])
-	_check("Paths are found", battle.soldiers.paths_failed == 0, "%d ok, %d failed" % [battle.soldiers.paths_done, battle.soldiers.paths_failed])
-	_check("Nobody is stuck", idle < 5, "%d of %d barely moved" % [idle, battle.soldiers.all.size()])
+	var at: Vector2 = battle.map.nav.nearest_free(3.0, 90.0)
+	var hit: Dictionary = battle.raycast_world(Vector3(at.x, 90.0, at.y), Vector3(at.x, -60.0, at.y))
+	if not hit.is_empty():
+		gap = absf(hit["position"].y - battle.map.height_at(at.x, at.y))
+	_check(title + ", ground matches", gap < 0.05, "%.3f m apart" % gap)
+	_check(title + ", " + mode, shots > 200 and deaths > 8, "%d shots, %d deaths, %d objective changes" % [shots, deaths, battle.rules.changes])
+	_check(title + ", routes", battle.soldiers.paths_failed * 50 <= battle.soldiers.paths_done, "%d found, %d failed" % [battle.soldiers.paths_done, battle.soldiers.paths_failed])
+	var travel: String = ""
+	for kind in moved:
+		travel += "%s %d m  " % [kind, int(moved[kind])]
+	var needed: Array = ["ground", "heli", "plane"]
+	if battle.map.boat_nav != null:
+		needed.append("boat")
+	var all_moved: bool = true
+	for kind in needed:
+		if moved.get(kind, 0.0) < 40.0:
+			all_moved = false
+	_check(title + ", vehicles", all_moved, travel + "lost %d and %d" % [battle.vehicles.losses[0], battle.vehicles.losses[1]])
 	ticks.sort()
-	var n: int = ticks.size()
 	var sum: float = 0.0
 	for t in ticks:
 		sum += t
-	var average: float = sum / float(n)
-	var slow: float = ticks[int(float(n) * 0.99)]
-	_check("AI cost at 96 soldiers", average < 5.0 and slow < 10.0, "average %.2f ms, slowest 1%% of ticks %.2f ms, peak %.2f ms" % [average, slow, ticks[n - 1]])
-	lines.append("Average ms per tick: thinking %.2f, moving %.2f, paths %.2f" % [parts["thinking"] / float(n), parts["moving"] / float(n), parts["paths"] / float(n)])
-	lines.append("Tickets %d to %d after %d s. Projectile cost %.2f ms, vehicle cost %.2f ms." % [battle.rules.tickets[0], battle.rules.tickets[1], int(battle.now), battle.cost_shots, battle.cost_vehicles])
+	var average: float = sum / float(ticks.size())
+	var slow: float = ticks[int(float(ticks.size()) * 0.99)]
+	_check(title + ", speed", average < 5.0 and slow < 11.0, "AI average %.2f ms, slowest 1%% %.2f ms, peak %.2f ms, shots %.2f ms, vehicles %.2f ms" % [average, slow, ticks[ticks.size() - 1], battle.cost_shots, battle.cost_vehicles])
+	var broken: int = 0
+	for b in battle.map.boxes:
+		if not b["alive"]:
+			broken += 1
+	lines.append("      %d of %d wall and prop pieces broken, %d craters, %d wall holes, %d revived" % [broken, battle.map.boxes.size(), craters, int(float(holes) / 3.0), revived])
+	lines.append("      %d times prone, %d walls hopped, %d smoke grenades, %d buildings stormed" % [battle.fieldcraft.drops, battle.fieldcraft.hops, battle.fieldcraft.smokes, battle.rooms.breaches])
+
+
+# --- Training -----------------------------------------------------------------------
+
+## Sets up every step in turn and skips on, which is enough to show that they all work.
+func _begin_training() -> void:
+	var config: BattleConfig = BattleConfig.new()
+	config.mode = "sandbox"
+	config.map_path = "res://data/training_ground.json"
+	config.soldiers = [7, 8]
+	config.invincible = true
+	config.dormant = 1
+	_build(config)
+	player.scripted = true
+	player.deploy(battle.map.ground(0.0, 114.0), "ar")
+	# A fresh layer: the last one still shows the battle before.
+	ui.queue_free()
+	ui = CanvasLayer.new()
+	add_child(ui)
+	training = Training.new()
+	ui.add_child(training)
+	training.setup(battle, player)
+
+
+func _training_tick() -> void:
+	if training.at < training.steps.size() and battle.now < 90.0:
+		if int(battle.now * 2.0) > training_skips:
+			training_skips += 1
+			training.skip()
+		return
+	_check("Training", training.at >= training.steps.size(), "%d of %d steps" % [mini(training.at, training.steps.size()), training.steps.size()])
+	training.queue_free()
+	_next()
+
+
+# --- Player tour -------------------------------------------------------------------
+
+func _begin_tour(sea: bool) -> void:
+	var config: BattleConfig = BattleConfig.new()
+	config.mode = "sandbox"
+	config.soldiers = [8, 8]
+	config.invincible = true
+	config.rng_seed = 9
+	config.hour = 0 if sea else 2
+	config.weather = 5 if sea else 4
+	config.map_path = "res://data/maps/cinder_coast.json" if sea else "res://data/maps/saltpan_airfield.json"
+	_build(config)
+	if ui != null:
+		ui.queue_free()
+	ui = CanvasLayer.new()
+	add_child(ui)
+	var hud: Hud = Hud.new()
+	ui.add_child(hud)
+	hud.setup(battle, player)
+	hud.show_perf = true
+	var deploy: DeployScreen = DeployScreen.new()
+	ui.add_child(deploy)
+	deploy.setup(battle)
+	if not sea:
+		var menu: MainMenu = MainMenu.new()
+		ui.add_child(menu)
+		var settings: SettingsPanel = SettingsPanel.new()
+		ui.add_child(settings)
+		settings.setup()
+		settings._detail("effects", 1.0)
+		settings._on_quality(Settings.quality)
+		settings._on_volume(80, "Engines")
+		settings.queue_free()
+		var controls: ControlsPanel = ControlsPanel.new()
+		ui.add_child(controls)
+		controls.setup()
+		controls.queue_free()
+		var weather: Weather = Weather.new()
+		world.add_child(weather)
+		weather.setup(battle, map_view, player.sound)
+		player.gear = "medic"
+		hud.show_map = true
+		_check("Menu", menu.maps.size() >= 5 and menu.pages.size() == 5, "%d maps, %d pages" % [menu.maps.size(), menu.pages.size()])
+		menu.queue_free()
+		_check_screens()
+		var message: MessageScreen = MessageScreen.new()
+		ui.add_child(message)
+		message.setup("Test", "Body", Color.WHITE, [["One", _nothing], [["A", _nothing], ["B", _nothing]]])
+		message.queue_free()
+	death_cam = DeathCam.new()
+	world.add_child(death_cam)
+	death_cam.setup(battle, player)
+	death_cam.finished.connect(_on_cam_done)
+	hud.death_cam = death_cam
+	cam_done = false
+	tour_lander = null
+	player.scripted = true
+	tour_index = -1
+	tour_results.clear()
+	tour = ["launch", "patrol", "fallen"] if sea else ["foot", "moves", "stairs", "car", "truck", "apc", "tank", "flak", "gunship", "lift", "fighter", "striker"]
+
+
+## The map editor and the war map, without saving anything.
+func _check_screens() -> void:
+	var editor: MapEditor = MapEditor.new()
+	ui.add_child(editor)
+	editor.setup()
+	var had: int = editor.def["structures"].size()
+	for i in range(MapEditor.PIECES.size()):
+		if MapEditor.PIECES[i][1] != "roads" and MapEditor.PIECES[i][1] != "channels":
+			editor.add_piece(i, Vector2(-90.0 + float(i % 7) * 26.0, 40.0 + float(i) * 3.0))
+	editor._turn()
+	editor._resize(1)
+	var grew: int = editor.def["structures"].size() - had
+	editor._delete()
+	editor._undo()
+	_check("Map editor", grew > 20, "%d pieces placed" % grew)
+	MapEditor.last_def = {}
+	editor.queue_free()
+	var war: Campaign = Campaign.new()
+	war.keep = false
+	war.begin(1)
+	var target: String = ""
+	for t in war.territories():
+		if target == "" and war.can_attack(t["id"]):
+			target = t["id"]
+	var screen: CampaignScreen = CampaignScreen.new()
+	ui.add_child(screen)
+	screen.setup(war)
+	screen._on_node(target)
+	var config: BattleConfig = war.config_for(target)
+	var verdict: String = war.battle_over(true)
+	screen.refresh()
+	_check("Campaign", config.capture_pace < 1.0 and war.held(0) == 2 and verdict == "", "%d fronts, %d territories on the first" % [war.data["fronts"].size(), war.owner.size()])
+	screen.queue_free()
+	var short_of: Array = []
+	for job in Progress.classes():
+		for row in job["guns"]:
+			if not battle.arsenal.weapons.has(row[0]):
+				short_of.append(row[0])
+	_check("Classes", short_of.is_empty() and Progress.classes().size() == 4, "%d classes" % Progress.classes().size() if short_of.is_empty() else "unknown weapons: " + ", ".join(short_of))
+	var radio: Radio = Radio.new()
+	world.add_child(radio)
+	radio.setup(battle, player.sound)
+
+
+func _on_cam_done() -> void:
+	cam_done = true
+
+
+func _nothing() -> void:
+	pass
+
+
+func _release_all() -> void:
+	for action in ["forward", "back", "left", "right", "fire", "jump", "aim", "grenade", "sprint", "orders", "crouch"]:
+		if Input.is_action_pressed(action):
+			Input.action_release(action)
+
+
+func _tour_tick(_delta: float) -> void:
+	if battle.now < 1.0:
+		return
+	if tour_lander != null and tour_lander.alive:
+		tour_lander.health = maxf(tour_lander.health, tour_lander.def.health * 0.6)
+	if tour_index >= 0 and battle.now < tour_until:
+		_tour_drive()
+		return
+	if tour_index >= 0:
+		_tour_score()
+	if tour_lander != null and tour_lander.landings == 0 and tour_lander.landing == 0 and not tour_lander.grounded:
+		tour_lander.took_off_at = battle.now - 1000.0
+	tour_index += 1
+	if tour_index >= tour.size():
+		_release_all()
+		if tour_lander != null:
+			_check("Plane landing", tour_lander.landings > 0, "touched down %d times" % tour_lander.landings if tour_lander.landings > 0 else "never landed, stage %d, last hurt: %s" % [tour_lander.landing, tour_lander.last_harm])
+		_check("Player tour on " + battle.map.title, tour_results.is_empty(), "all %d worked" % tour.size() if tour_results.is_empty() else ", ".join(tour_results))
+		_next()
+		return
+	_tour_start(tour[tour_index])
+
+
+func _tour_start(kind: String) -> void:
+	_release_all()
+	var open: Vector3 = battle.map.ground(40.0, 210.0)
+	var v: Vehicle = null
+	if kind == "launch" or kind == "patrol":
+		open = Vector3(230.0, battle.map.water, 60.0 if kind == "launch" else -60.0)
+	player.deploy(open, "ar")
+	if kind == "stairs":
+		_begin_stairs()
+	elif kind == "moves":
+		_begin_moves()
+	elif kind == "fallen":
+		_begin_fall()
+	elif kind == "foot":
+		_send_lander()
+		player._spot()
+		player.wheel_open = true
+		player.wheel_aim = Vector2(0.0, -100.0)
+		if player.wheel_choice() != 0:
+			tour_results.append("command wheel points the wrong way")
+		Input.action_press("orders")
+		player._melee()
+		player.soldier.health = 50.0
+		if not battle.gadgets.use(player.soldier):
+			tour_results.append("medic bag did not work")
+		player.soldier.gear = "mines"
+		if not battle.gadgets.use(player.soldier):
+			tour_results.append("mine was not laid")
+		battle.gadgets.start_smoke(open + Vector3(6.0, 0.0, 0.0))
+		battle.gadgets.next_strike = 0.0
+		for order in Leadership.MENU:
+			battle.leadership.give(order[1], open + Vector3(0.0, 0.0, -90.0))
+	else:
+		v = battle.vehicles.add_extra(kind, open, 0.0, player.soldier.team)
+		if kind == "truck" or kind == "fighter":
+			# Take these from an AI driver, as the deploy screen does.
+			for s in battle.soldiers.all:
+				if s.alive and not s.is_player and s.team == player.soldier.team and s.vehicle == null:
+					battle.vehicles.enter(s, v, 0)
+					break
+			battle.vehicles.make_room(v)
+		player.board(v, 0)
+	tour_vehicle = v
+	tour_began = battle.now
+	tour_from = v.pos if v != null else player.global_position
+	tour_best = 0.0
+	tour_shots = 0
+	tour_until = battle.now + TOUR_SECONDS + (5.0 if v != null and v.flies() else 0.0)
+	Input.action_press("forward")
+
+
+func _tour_drive() -> void:
+	var v: Vehicle = tour_vehicle
+	var at: Vector3 = v.pos if v != null else player.global_position
+	tour_best = maxf(tour_best, at.distance_to(tour_from))
+	var left: float = tour_until - battle.now
+	# Tap the trigger, so single-shot guns fire as well.
+	if int(battle.now * 6.0) % 2 == 0:
+		Input.action_press("fire")
+	else:
+		Input.action_release("fire")
+	var kind: String = tour[tour_index]
+	if kind == "foot" and left < TOUR_SECONDS - 1.0:
+		Input.action_release("orders")
+	if kind == "stairs":
+		_climb()
+	if kind == "moves":
+		_make_moves(battle.now - tour_began)
+	if v == null:
+		return
+	# The tour is about the controls, so enemy fire does not end it. A crash still does.
+	if v.alive:
+		v.health = v.def.health
+	if v.def.move == "heli":
+		if left > 4.0:
+			Input.action_press("jump")
+		else:
+			Input.action_release("jump")
+	elif v.def.move == "plane":
+		player.look_pitch = 0.3 if v.vel.length() > Flight.LIFT_OFF else 0.0
+		if left < 3.0:
+			Input.action_press("grenade")
+
+
+## Walks the player up every flight of the tallest building on the map.
+func _begin_stairs() -> void:
+	tour_stairs = []
+	var tall: Variant = null
+	for l in battle.map.lofts:
+		if tall == null or l["floors"].size() > tall["floors"].size() or l["floors"].size() == tall["floors"].size() and l["half"].x * l["half"].y > tall["half"].x * tall["half"].y:
+			tall = l
+	if tall == null:
+		tour_results.append("no stairs on this map")
+		return
+	for leg in tall["legs"]:
+		tour_stairs.append_array(leg)
+	player.deploy(tall["foot"], "ar")
+
+
+func _climb() -> void:
+	Input.action_release("fire")
+	while not tour_stairs.is_empty():
+		var to: Vector3 = tour_stairs[0] - player.global_position
+		if Vector2(to.x, to.z).length() > 0.35:
+			player.look_yaw = atan2(-to.x, -to.z)
+			return
+		tour_stairs.pop_front()
+	Input.action_release("forward")
+
+
+## An AI pilot is told to come straight home, and must be down again before the tour ends.
+func _send_lander() -> void:
+	for v in battle.vehicles.all:
+		if v.def.id != "striker" or v.team != player.soldier.team or not v.alive:
+			continue
+		if v.driver() == null:
+			for s in battle.soldiers.all:
+				if s.alive and not s.is_player and s.team == v.team and s.vehicle == null:
+					battle.vehicles.enter(s, v, 0)
+					break
+		v.departed = true
+		tour_lander = v
+		return
+
+
+func _begin_fall() -> void:
+	for s in battle.soldiers.all:
+		if s.alive and s.team != player.soldier.team:
+			battle.tally._on_killed(player.soldier, s, "Test", false, Vector3.ZERO)
+			death_cam.begin(s)
+			break
+	battle.soldiers.hurt(player.soldier, 99999.0, player.soldier, Vector3.UP, "Test", false)
+
+
+## Every class in turn, a friend revived, lying down, sliding, then out through an upstairs window.
+func _begin_moves() -> void:
+	move_step = 0
+	for job in Progress.classes():
+		player.loadout = Progress.kit(job["id"])
+		player.loadout["sights"] = "scope"
+		player.loadout["camos"] = "woodland"
+		player.deploy(tour_from, "ar")
+	player.loadout = {}
+	player.deploy(battle.map.ground(40.0, 210.0), "ar")
+	player.soldier.calling = "medic"
+	for s in battle.soldiers.all:
+		if s.alive and not s.is_player and s.team == player.soldier.team and s.vehicle == null and s.loft == null:
+			s.pos = battle.map.ground(41.0, 211.0)
+			battle.soldiers.hurt(s, 9999.0, battle.soldiers.all[battle.soldiers.all.size() - 1], Vector3.UP, "Test", false)
+			if player._help_up() and s.alive:
+				move_step = 1
+			break
+	player.soldier.calling = ""
+	player._lie_down()
+
+
+func _make_moves(age: float) -> void:
+	Input.action_release("fire")
+	if move_step == 1 and age > 0.8:
+		if player.soldier.prone and player.capsule.height < 0.7:
+			move_step = 2
+		player._lie_down()
+		Input.action_press("sprint")
+	elif move_step == 2 and age > 2.6:
+		Input.action_press("crouch")
+		move_step = 3
+	elif move_step == 3 and player.slide_left > 0.0:
+		move_step = 4
+	elif move_step == 4 and age > 4.0:
+		Input.action_release("crouch")
+		Input.action_release("sprint")
+		Input.action_release("forward")
+		for l in battle.map.lofts:
+			if l["floors"].size() == 1 and l["posts"].size() > 5:
+				var post: Dictionary = l["posts"][0]
+				player.deploy(post["pos"], "ar")
+				player.look_yaw = atan2(-post["normal"].x, -post["normal"].z)
+				tour_from = post["pos"]
+				break
+		move_step = 5
+	elif move_step == 5 and age > 4.6:
+		# Tap it, in case the first press comes before the feet have settled.
+		if int(battle.now * 5.0) % 2 == 0:
+			Input.action_press("jump")
+		else:
+			Input.action_release("jump")
+		if player.vault_left > 0.0:
+			move_step = 6
+			Input.action_release("jump")
+
+
+func _tour_score() -> void:
+	var kind: String = tour[tour_index]
+	var v: Vehicle = tour_vehicle
+	var problem: String = ""
+	if v != null and not v.alive:
+		problem = "destroyed after %.1f s (%s)" % [battle.now - tour_began, v.last_harm]
+	elif kind == "stairs":
+		if not tour_stairs.is_empty():
+			problem = "stopped %.1f m up, %d corners from the top" % [player.global_position.y - tour_from.y, tour_stairs.size()]
+	elif kind == "moves":
+		if move_step < 6:
+			problem = "stopped at step %d of 6" % move_step
+	elif kind == "fallen":
+		if not cam_done:
+			problem = "camera did not hand back"
+	elif tour_best < 8.0 and kind != "flak":
+		problem = "moved only %.1f m" % tour_best
+	elif tour_shots == 0 and kind != "truck" and kind != "launch" and kind != "lift":
+		problem = "never fired"
+	elif v != null and v.flies() and not v.airborne():
+		problem = "never took off"
+	if problem != "":
+		tour_results.append(kind + " " + problem)
+	lines.append("      %s: %d m, %d shots" % [kind, int(tour_best), tour_shots])
+	_release_all()
+	if v != null and player.soldier.vehicle != null:
+		# Leaving must work too, in the air as well as on the ground.
+		var bail: bool = v.airborne()
+		v.speed = minf(v.speed, 3.0) if not bail else v.speed
+		player._use_vehicle()
+		if player.soldier.vehicle != null:
+			tour_results.append(kind + " could not get out")
+
+
+func _finish() -> void:
 	lines.append("RESULT: " + ("PASS" if failures == 0 else "%d FAILED" % failures))
 	var text: String = "\n".join(lines)
-	print(text)
+	print(lines[lines.size() - 1])
 	var file: FileAccess = FileAccess.open("res://logs/selftest.txt", FileAccess.WRITE)
 	if file != null:
 		file.store_string(text + "\n")

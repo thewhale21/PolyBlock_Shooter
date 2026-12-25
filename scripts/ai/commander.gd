@@ -28,6 +28,8 @@ func tick() -> void:
 	_update_offensive()
 	for q in squads:
 		q.update(battle.now)
+		if q.led:
+			continue
 		if q.point != null and q.order == Squad.Order.ATTACK and q.point.team == team:
 			q.next_order = minf(q.next_order, battle.now + 6.0)
 		if battle.now >= q.next_order:
@@ -46,7 +48,7 @@ func _update_offensive() -> void:
 		return
 	var best_score: float = -1.0e9
 	for p in battle.rules.points:
-		if p.team == team:
+		if p.team == team or not battle.rules.mode.in_play(p, team):
 			continue
 		var reach: float = Squad.flat_distance(p.pos, battle.base_position(team))
 		var anchor: CapturePoint = _nearest_owned(p.pos)
@@ -68,6 +70,9 @@ func _update_offensive() -> void:
 
 func _plan(q: Squad) -> void:
 	q.next_order = battle.now + battle.rng.randf_range(16.0, 28.0)
+	# A position that is out of play is not worth holding on to.
+	if q.point != null and not battle.rules.mode.in_play(q.point, team):
+		q.point = null
 	# A shattered squad pulls back to a friendly objective and waits for reinforcements.
 	if q.alive_count > 0 and q.alive_count <= 2 and q.in_contact(battle.now):
 		var fallback: CapturePoint = _nearest_owned(q.center)
@@ -78,6 +83,8 @@ func _plan(q: Squad) -> void:
 	var best: CapturePoint = null
 	var best_score: float = -1.0e9
 	for p in battle.rules.points:
+		if not battle.rules.mode.in_play(p, team):
+			continue
 		var score: float = _score(q, p)
 		if score > best_score:
 			best_score = score
@@ -103,6 +110,9 @@ func _score(q: Squad, p: CapturePoint) -> float:
 		score += 1.1 + q.boldness * 0.5
 		if p.counts[team] > 0:
 			score += 0.4
+		if not battle.rules.mode.shows_points():
+			# Deathmatch: go where the enemy is.
+			score += minf(float(p.enemies_of(team)), 6.0) * 0.12
 		if p == push_point:
 			return score + 1.6
 		# Two squads on one attack is good; more wastes the flanks unless it is the main effort.
@@ -116,7 +126,7 @@ func _nearest_owned(from: Vector3) -> CapturePoint:
 	var best: CapturePoint = null
 	var best_d: float = 1.0e9
 	for p in battle.rules.points:
-		if p.team == team and p.enemies_of(team) == 0:
+		if battle.rules.mode.is_friendly(p, team):
 			var d: float = Squad.flat_distance(from, p.pos)
 			if d < best_d:
 				best_d = d
@@ -167,5 +177,8 @@ func _choose_route(q: Squad) -> void:
 	var w: Vector3 = q.center + line * 0.6 + side * amount
 	var limit: float = battle.map.half - 24.0
 	var free: Vector2 = battle.map.nav.nearest_free(clampf(w.x, -limit, limit), clampf(w.z, -limit, limit))
+	# Out at sea there is no ground to pass over, so take the direct line.
+	if battle.map.nav.is_blocked(free.x, free.y):
+		return
 	q.waypoint = battle.map.ground(free.x, free.y)
 	q.has_waypoint = true

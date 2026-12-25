@@ -1,0 +1,253 @@
+class_name Leadership
+extends RefCounted
+## The player's own squad. While it has orders from the player its Commander leaves it alone; told to carry on,
+## it goes back to the team's plan.
+
+signal ordered(text: String)
+
+enum Order { FREE, FOLLOW, ATTACK, HOLD, STRIKE, SMOKE, AMMO, MEDIC }
+
+## The command wheel, clockwise from the top. The third entry says whether it applies to the place being looked at.
+const MENU: Array = [
+	["Attack there", Order.ATTACK, true], ["Mortars there", Order.STRIKE, true], ["Smoke there", Order.SMOKE, true], ["Need ammo", Order.AMMO, false],
+	["Follow me", Order.FOLLOW, false], ["Need a medic", Order.MEDIC, false], ["Hold here", Order.HOLD, false], ["Fight freely", Order.FREE, false],
+]
+const AID_WAIT: float = 25.0
+const SMOKE_WAIT: float = 40.0
+
+var battle: Battle
+var squad: Squad = null
+var order: int = Order.FREE
+var anchor: Vector3 = Vector3.ZERO
+var next_tick: float = 0.0
+var greeted: bool = false
+## The friend bringing ammunition or bandages, where to, and what.
+var aide: Soldier = null
+var aide_goal: Vector3 = Vector3.ZERO
+var aide_brings: int = Order.AMMO
+var aide_until: float = 0.0
+var next_aid: float = 0.0
+var next_smoke: float = 0.0
+
+
+func _init(owner_battle: Battle) -> void:
+	battle = owner_battle
+	if battle.soldiers.player == null:
+		return
+	var squads: Array[Squad] = battle.commanders[battle.config.player_team].squads
+	if squads.is_empty():
+		return
+	squad = squads[0]
+	squad.leader = battle.soldiers.player
+	battle.soldiers.spawned.connect(_on_spawned)
+
+
+func _on_spawned(s: Soldier) -> void:
+	# The squad falls in the first time the player joins the fight.
+	if s.is_player and not greeted:
+		greeted = true
+		order = Order.FOLLOW
+		anchor = Vector3(0.0, -999.0, 0.0)
+
+
+## Seconds until a wheel entry can be used again; zero when it is ready.
+func wait_for(kind: int) -> float:
+	if kind == Order.STRIKE:
+		return maxf(0.0, battle.gadgets.next_strike - battle.now)
+	if kind == Order.SMOKE:
+		return maxf(0.0, next_smoke - battle.now)
+	if kind == Order.AMMO or kind == Order.MEDIC:
+		return maxf(0.0, next_aid - battle.now)
+	return 0.0
+
+
+func give(kind: int, where: Vector3) -> void:
+	if wait_for(kind) > 0.0:
+		ordered.emit("Not ready for %d seconds" % int(ceilf(wait_for(kind))))
+		return
+	if kind == Order.STRIKE:
+		battle.gadgets.call_strike(battle.soldiers.player, where)
+		ordered.emit("Mortars on the way")
+		return
+	if kind == Order.AMMO or kind == Order.MEDIC:
+		_ask_for_aid(kind)
+		return
+	if kind == Order.SMOKE:
+		_throw_smoke(where)
+		return
+	if squad == null:
+		return
+	if kind == Order.ATTACK or kind == Order.HOLD:
+		var edge: float = battle.map.half - 16.0
+		var near: Vector2 = battle.map.nav.nearest_free(clampf(where.x, -edge, edge), clampf(where.z, -edge, edge))
+		if battle.map.nav.is_blocked(near.x, near.y):
+			ordered.emit("Squad: no way to reach that")
+			return
+	order = kind
+	next_tick = 0.0
+	squad.has_waypoint = false
+	if kind == Order.FREE:
+		squad.led = false
+		squad.next_order = 0.0
+		ordered.emit("Squad: fighting on our own")
+		return
+	squad.led = true
+	squad.point = null
+	if kind == Order.FOLLOW:
+		anchor = Vector3(0.0, -999.0, 0.0)
+		ordered.emit("Squad: on you")
+		return
+	var limit: float = battle.map.half - 16.0
+	var free: Vector2 = battle.map.nav.nearest_free(clampf(where.x, -limit, limit), clampf(where.z, -limit, limit))
+	anchor = battle.map.ground(free.x, free.y)
+	_spread(6.5 if kind == Order.ATTACK else 5.0, kind == Order.HOLD)
+	var title: String = ""
+	for p in battle.rules.points:
+		if battle.rules.mode.shows_points() and Squad.flat_distance(p.pos, anchor) < p.radius + 8.0:
+			squad.point = p
+			title = " " + p.title
+	ordered.emit(("Squad: attacking" if kind == Order.ATTACK else "Squad: holding") + (title if title != "" else " there" if kind == Order.ATTACK else " here"))
+
+
+## One place each around the anchor, in cover if they are to stay.
+func _spread(gap: float, cover: bool) -> void:
+	squad.slots = []
+	var toward: Vector3 = (battle.base_position(1 - squad.team) - anchor).normalized()
+	for i in range(squad.members.size()):
+		var angle: float = float(i) / float(squad.members.size()) * TAU + 0.4
+		var spot: Vector3 = anchor + Vector3(cos(angle), 0.0, sin(angle)) * gap
+		if cover:
+			var cp: CoverPoint = battle.map.find_cover(squad.members[i], spot, anchor + toward * 120.0, 12.0, false)
+			if cp != null:
+				spot = cp.pos
+		var free: Vector2 = battle.map.nav.nearest_free(spot.x, spot.z)
+		if battle.map.nav.is_blocked(free.x, free.y):
+			free = Vector2(anchor.x, anchor.z)
+		squad.slots.append(battle.map.ground(free.x, free.y))
+	for s in squad.members:
+		if s.alive and s.state == Soldier.State.ADVANCE:
+			s.clear_path()
+
+
+## The nearest friend on foot, preferring the squad, or null.
+func _nearest_friend(to: Vector3, reach: float) -> Soldier:
+	var best: Soldier = null
+	var least: float = reach
+	for s: Soldier in battle.soldiers.near_segment(to, to, reach):
+		if not s.alive or s.is_player or s.team != battle.config.player_team or s.vehicle != null or s.loft != null or s.airborne:
+			continue
+		var gap: float = Squad.flat_distance(s.pos, to) * (0.5 if s.squad == squad else 1.0)
+		if gap < least:
+			least = gap
+			best = s
+	return best
+
+
+func _ask_for_aid(kind: int) -> void:
+	var p: Soldier = battle.soldiers.player
+	aide = _nearest_friend(p.pos, 70.0)
+	if aide == null:
+		ordered.emit("Nobody is close enough to help")
+		return
+	next_aid = battle.now + AID_WAIT
+	aide_brings = kind
+	aide_goal = p.pos
+	aide_until = battle.now + 22.0
+	aide.clear_path()
+	aide.leave_cover()
+	ordered.emit("%s is bringing %s" % [aide.title(), "ammunition" if kind == Order.AMMO else "bandages"])
+
+
+func _bring_aid() -> void:
+	var p: Soldier = battle.soldiers.player
+	if not aide.alive or not p.alive or battle.now > aide_until:
+		aide = null
+		return
+	aide_goal = p.pos
+	if p.pos.distance_to(aide.pos) > 4.5:
+		return
+	if aide_brings == Order.MEDIC:
+		p.mending = 85.0
+		battle.gadgets.mended.emit(p.pos)
+		ordered.emit("Patched up")
+	else:
+		for w in p.weapons:
+			w.reserve = w.def.reserve
+		p.grenades = maxi(p.grenades, 3)
+		if p.gear != "launcher":
+			p.gear_left = 3
+		ordered.emit("Ammunition topped up")
+	aide = null
+
+
+## Somebody within throwing distance lobs a smoke grenade.
+func _throw_smoke(where: Vector3) -> void:
+	var by: Soldier = _nearest_friend(where, 46.0)
+	if by == null:
+		ordered.emit("Nobody is close enough to throw smoke there")
+		return
+	next_smoke = battle.now + SMOKE_WAIT
+	battle.gadgets.lob_smoke(by, where)
+	ordered.emit("Smoke out")
+
+
+func tick() -> void:
+	if squad == null or battle.now < next_tick:
+		return
+	next_tick = battle.now + 0.4
+	if aide != null:
+		_bring_aid()
+	squad.led = order != Order.FREE
+	if not squad.led:
+		return
+	if order == Order.FOLLOW:
+		_follow()
+	_ride_along()
+
+
+func _follow() -> void:
+	var p: Soldier = battle.soldiers.player
+	if not p.alive or (p.vehicle != null and p.vehicle.airborne()):
+		return
+	if Squad.flat_distance(p.pos, anchor) < 3.5:
+		return
+	var dry: Vector2 = battle.map.nav.nearest_free(p.pos.x, p.pos.z)
+	if battle.map.nav.is_blocked(dry.x, dry.y):
+		return
+	anchor = p.pos
+	# Two loose files behind and beside the player.
+	squad.slots = []
+	var back: Vector3 = -p.facing()
+	var side: Vector3 = Vector3(-back.z, 0.0, back.x)
+	for i in range(squad.members.size()):
+		var row: float = float(int(float(i) / 2.0))
+		var spot: Vector3 = p.pos + back * (3.0 + row * 3.5) + side * (3.2 if i % 2 == 0 else -3.2)
+		var free: Vector2 = battle.map.nav.nearest_free(spot.x, spot.z)
+		if battle.map.nav.is_blocked(free.x, free.y):
+			free = dry
+		squad.slots.append(battle.map.ground(free.x, free.y))
+
+
+## Followers climb into spare seats when the player stops nearby, and get out when the player does.
+func _ride_along() -> void:
+	var p: Soldier = battle.soldiers.player
+	var v: Vehicle = p.vehicle if p.alive else null
+	for s in squad.members:
+		if not s.alive:
+			continue
+		if s.vehicle != null and s.vehicle != v:
+			if s.vehicle.driver() == null and not s.vehicle.airborne() and absf(s.vehicle.speed) < 2.0:
+				battle.vehicles.leave(s)
+			continue
+		if order != Order.FOLLOW or v == null or s.vehicle != null or s.board != null or v.airborne() or absf(v.speed) > 2.5:
+			continue
+		if Squad.flat_distance(s.pos, v.pos) > 30.0:
+			continue
+		for i in range(1, v.crew.size()):
+			if v.crew[i] == null and v.claims[i] == null:
+				v.claims[i] = s
+				v.claimed_at = battle.now
+				s.board = v
+				s.board_seat = i
+				s.clear_path()
+				break

@@ -1,0 +1,88 @@
+{
+  "name": "The Varrow War",
+  "start_fleet": ["car", "truck", "launch"],
+  "shop": [["apc", 3], ["flak", 3], ["lift", 5], ["patrol", 5], ["tank", 7], ["gunship", 9], ["fighter", 11], ["striker", 13]],
+  "upgrades": [
+    {"id": "hospital", "name": "Field hospitals", "about": "An eighth more tickets in every battle.", "price": 8},
+    {"id": "mortars", "name": "Mortar battery", "about": "Mortars are ready twice as often.", "price": 6},
+    {"id": "workshops", "name": "Workshops", "about": "Your vehicles return a third sooner.", "price": 8},
+    {"id": "scouts", "name": "Scouts", "about": "Enemies you spot stay marked twice as long.", "price": 5}
+  ],
+  "fronts": [
+    {"name": "The Harrow Front", "intro": "The Karst Union crossed the border in the night and took the valley. All that is left is Southgate. Hold it, then push them back into the hills.", "outro": "The valley is ours again. The road to the coast lies open.", "home": "f1_0", "enemy_home": "f1_11", "need": 10, "strength": 0.9, "enemy_fleet": [["car", 1], ["truck", 1], ["apc", 3], ["flak", 5], ["tank", 7], ["patrol", 9], ["lift", 11], ["gunship", 13], ["fighter", 15], ["striker", 17]],
+     "territories": [
+       {"id": "f1_0", "name": "Southgate", "map": "harrow_valley", "mission": "breakthrough", "x": 0.1, "y": 0.88, "links": ["f1_1", "f1_3"], "hour": 2, "weather": 1, "income": 2, "owner": 0},
+       {"id": "f1_1", "name": "The Orchards", "map": "harrow_valley", "mission": "assault", "x": 0.159, "y": 0.681, "links": ["f1_0", "f1_3", "f1_4", "f1_5"], "hour": 0, "weather": 3, "income": 1, "owner": 1},
+       {"id": "f1_2", "name": "Miller's Rise", "map": "harrow_valley", "mission": "breakthrough", "x": 0.54, "y": 0.92, "links": ["f1_3", "f1_6", "f1_7"], "hour": 1, "weather": 2, "income": 1, "owner": 1},
+       {"id": "f1_3", "name": "Thornwood Edge", "map": "thornwood", "mission": "conquest", "x": 0.445, "y": 0.726, "links": ["f1_0", "f1_1", "f1_2", "f1_4", "f1_7"], "hour": 0, "weather": 2, "income": 1, "owner": 1},
+       {"id": "f1_4", "name": "Quarry Hill", "map": "harrow_valley", "mission": "assault", "x": 0.331, "y": 0.584, "links": ["f1_1", "f1_3", "f1_5"], "hour": 2, "weather": 1, "income": 2, "owner": 1},
+       {"id": "f1_5", "name": "The Sawpits", "map": "thornwood", "mission": "breakthrough", "x": 0.193, "y": 0.336, "links": ["f1_1", "f1_4", "f1_8", "f1_9"], "hour": 1, "weather": 1, "income": 2, "owner": 1},
+       {"id": "f1_6", "name": "Low Meadow", "map": "larkspur_delta", "mission": "conquest", "x": 0.908, "y": 0.848, "links": ["f1_2", "f1_7"], "hour": 0, "weather": 1, "income": 1, "owner": 1},
+       {"id": "f1_7", "name": "Harrow Crossroads", "map": "harrow_valley", "mission": "conquest", "x": 0.804, "y": 0.63, "links": ["f1_2", "f1_3", "f1_6", "f1_10"], "hour": 0, "weather": 3, "income": 1, "owner": 1},
+       {"id": "f1_8", "name": "Old Chapel Wood", "map": "thornwood", "mission": "breakthrough", "x": 0.337, "y": 0.08, "links": ["f1_5", "f1_9"], "hour": 0, "weather": 2, "income": 2, "owner": 1},
+       {"id": "f1_9", "name": "Reedbank", "map": "larkspur_delta", "mission": "breakthrough", "x": 0.56, "y": 0.263, "links": ["f1_5", "f1_8", "f1_10", "f1_11"], "hour": 0, "weather": 0, "income": 2, "owner": 1},
+       {"id": "f1_10", "name": "Signal Ridge", "map": "harrow_valley", "mission": "breakthrough", "x": 0.839, "y": 0.413, "links": ["f1_7", "f1_9", "f1_11"], "hour": 0, "weather": 0, "income": 1, "owner": 1},
+       {"id": "f1_11", "name": "Greyfell Depot", "map": "harrow_valley", "mission": "breakthrough", "x": 0.9, "y": 0.12, "links": ["f1_9", "f1_10"], "hour": 0, "weather": 2, "income": 2, "owner": 1}
+     ]},
+    {"name": "The Coast Road", "intro": "Their supplies come in by sea. Take the harbours one by one and the army inland starves.", "outro": "Nothing lands on this coast without our leave.", "home": "f2_0", "enemy_home": "f2_11", "need": 10, "strength": 0.95, "enemy_fleet": [["car", 1], ["truck", 1], ["launch", 1], ["apc", 1], ["flak", 1], ["tank", 3], ["patrol", 5], ["lift", 7], ["gunship", 9], ["fighter", 11], ["striker", 13]],
+     "territories": [
+       {"id": "f2_0", "name": "Saltmarsh", "map": "cinder_coast", "mission": "breakthrough", "x": 0.1, "y": 0.88, "links": ["f2_1", "f2_4"], "hour": 1, "weather": 0, "income": 2, "owner": 0},
+       {"id": "f2_1", "name": "Gull Point", "map": "cinder_coast", "mission": "breakthrough", "x": 0.3, "y": 0.872, "links": ["f2_0", "f2_2", "f2_4"], "hour": 1, "weather": 0, "income": 1, "owner": 1},
+       {"id": "f2_2", "name": "The Breakwater", "map": "cinder_coast", "mission": "breakthrough", "x": 0.638, "y": 0.882, "links": ["f2_1", "f2_4", "f2_6", "f2_7"], "hour": 0, "weather": 1, "income": 1, "owner": 1},
+       {"id": "f2_3", "name": "Fisher's Reach", "map": "larkspur_delta", "mission": "assault", "x": 0.248, "y": 0.453, "links": ["f2_4", "f2_5", "f2_8"], "hour": 0, "weather": 1, "income": 2, "owner": 1},
+       {"id": "f2_4", "name": "Cinder Harbour", "map": "cinder_coast", "mission": "breakthrough", "x": 0.43, "y": 0.62, "links": ["f2_0", "f2_1", "f2_2", "f2_3", "f2_7"], "hour": 1, "weather": 4, "income": 1, "owner": 1},
+       {"id": "f2_5", "name": "Coast Battery", "map": "cinder_coast", "mission": "hunt", "x": 0.143, "y": 0.283, "links": ["f2_3", "f2_8"], "hour": 0, "weather": 1, "income": 1, "owner": 1},
+       {"id": "f2_6", "name": "Tidewater Locks", "map": "larkspur_delta", "mission": "conquest", "x": 0.927, "y": 0.909, "links": ["f2_2", "f2_7", "f2_9"], "hour": 2, "weather": 0, "income": 1, "owner": 1},
+       {"id": "f2_7", "name": "The Salt Pans", "map": "saltpan_airfield", "mission": "breakthrough", "x": 0.686, "y": 0.635, "links": ["f2_2", "f2_4", "f2_6", "f2_9"], "hour": 0, "weather": 0, "income": 1, "owner": 1},
+       {"id": "f2_8", "name": "Lantern Cove", "map": "cinder_coast", "mission": "assault", "x": 0.532, "y": 0.276, "links": ["f2_3", "f2_5", "f2_10", "f2_11"], "hour": 2, "weather": 4, "income": 1, "owner": 1},
+       {"id": "f2_9", "name": "Airstrip Nine", "map": "saltpan_airfield", "mission": "conquest", "x": 0.906, "y": 0.564, "links": ["f2_6", "f2_7", "f2_10"], "hour": 1, "weather": 0, "income": 2, "owner": 1},
+       {"id": "f2_10", "name": "Oldhaven", "map": "cinder_coast", "mission": "breakthrough", "x": 0.861, "y": 0.288, "links": ["f2_8", "f2_9", "f2_11"], "hour": 1, "weather": 1, "income": 1, "owner": 1},
+       {"id": "f2_11", "name": "Port Varrow", "map": "cinder_coast", "mission": "breakthrough", "x": 0.9, "y": 0.12, "links": ["f2_8", "f2_10"], "hour": 0, "weather": 0, "income": 2, "owner": 1}
+     ]},
+    {"name": "The Dry Country", "intro": "Beyond the coast is open desert, and the airfields their bombers fly from.", "outro": "Their air force has nowhere left to land.", "home": "f3_0", "enemy_home": "f3_11", "need": 10, "strength": 1.0, "enemy_fleet": [["car", 1], ["truck", 1], ["launch", 1], ["apc", 1], ["flak", 1], ["tank", 1], ["patrol", 1], ["lift", 1], ["gunship", 3], ["fighter", 5], ["striker", 7]],
+     "territories": [
+       {"id": "f3_0", "name": "Wadi Camp", "map": "saltpan_airfield", "mission": "breakthrough", "x": 0.1, "y": 0.88, "links": ["f3_1", "f3_2"], "hour": 1, "weather": 0, "income": 2, "owner": 0},
+       {"id": "f3_1", "name": "Dust Road", "map": "saltpan_airfield", "mission": "hunt", "x": 0.311, "y": 0.837, "links": ["f3_0", "f3_2", "f3_3"], "hour": 1, "weather": 0, "income": 1, "owner": 1},
+       {"id": "f3_2", "name": "The Cisterns", "map": "saltpan_airfield", "mission": "breakthrough", "x": 0.267, "y": 0.631, "links": ["f3_0", "f3_1", "f3_3", "f3_4"], "hour": 0, "weather": 1, "income": 1, "owner": 1},
+       {"id": "f3_3", "name": "Radar Hill", "map": "saltpan_airfield", "mission": "conquest", "x": 0.566, "y": 0.879, "links": ["f3_1", "f3_2", "f3_5", "f3_6"], "hour": 1, "weather": 0, "income": 1, "owner": 1},
+       {"id": "f3_4", "name": "Copper Flats", "map": "saltpan_airfield", "mission": "breakthrough", "x": 0.107, "y": 0.4, "links": ["f3_2", "f3_7"], "hour": 0, "weather": 0, "income": 1, "owner": 1},
+       {"id": "f3_5", "name": "Rail Halt", "map": "ironworks", "mission": "conquest", "x": 0.696, "y": 0.623, "links": ["f3_3", "f3_6", "f3_8", "f3_9"], "hour": 0, "weather": 0, "income": 1, "owner": 1},
+       {"id": "f3_6", "name": "The Tank Graveyard", "map": "saltpan_airfield", "mission": "conquest", "x": 0.873, "y": 0.736, "links": ["f3_3", "f3_5", "f3_9"], "hour": 1, "weather": 0, "income": 1, "owner": 1},
+       {"id": "f3_7", "name": "Fuel Farm", "map": "saltpan_airfield", "mission": "breakthrough", "x": 0.319, "y": 0.106, "links": ["f3_4", "f3_10"], "hour": 0, "weather": 0, "income": 1, "owner": 1},
+       {"id": "f3_8", "name": "Sunken Mill", "map": "larkspur_delta", "mission": "breakthrough", "x": 0.656, "y": 0.311, "links": ["f3_5", "f3_9", "f3_10", "f3_11"], "hour": 1, "weather": 0, "income": 1, "owner": 1},
+       {"id": "f3_9", "name": "Hangar Row", "map": "saltpan_airfield", "mission": "assault", "x": 0.927, "y": 0.523, "links": ["f3_5", "f3_6", "f3_8", "f3_11"], "hour": 2, "weather": 1, "income": 1, "owner": 1},
+       {"id": "f3_10", "name": "Ash Foundry", "map": "ironworks", "mission": "assault", "x": 0.684, "y": 0.121, "links": ["f3_7", "f3_8", "f3_11"], "hour": 0, "weather": 0, "income": 1, "owner": 1},
+       {"id": "f3_11", "name": "Saltpan Airfield", "map": "saltpan_airfield", "mission": "breakthrough", "x": 0.9, "y": 0.12, "links": ["f3_8", "f3_9", "f3_10"], "hour": 1, "weather": 0, "income": 2, "owner": 1}
+     ]},
+    {"name": "The High Passes", "intro": "Winter, and the only way north is over the mountains. They have had a year to dig in.", "outro": "The passes are open. Their capital is in sight.", "home": "f4_0", "enemy_home": "f4_11", "need": 10, "strength": 1.05, "enemy_fleet": [["car", 1], ["truck", 1], ["launch", 1], ["apc", 1], ["flak", 1], ["tank", 1], ["patrol", 1], ["lift", 1], ["gunship", 1], ["fighter", 3], ["striker", 5]],
+     "territories": [
+       {"id": "f4_0", "name": "Foothill Camp", "map": "thornwood", "mission": "breakthrough", "x": 0.1, "y": 0.88, "links": ["f4_1", "f4_2"], "hour": 2, "weather": 1, "income": 2, "owner": 0},
+       {"id": "f4_1", "name": "Pine Gate", "map": "thornwood", "mission": "assault", "x": 0.268, "y": 0.732, "links": ["f4_0", "f4_2", "f4_4"], "hour": 1, "weather": 1, "income": 1, "owner": 1},
+       {"id": "f4_2", "name": "Windward Ridge", "map": "frost_pass", "mission": "hunt", "x": 0.496, "y": 0.851, "links": ["f4_0", "f4_1", "f4_3", "f4_4", "f4_5"], "hour": 0, "weather": 5, "income": 1, "owner": 1},
+       {"id": "f4_3", "name": "The Narrows", "map": "frost_pass", "mission": "breakthrough", "x": 0.673, "y": 0.836, "links": ["f4_2", "f4_5", "f4_7"], "hour": 0, "weather": 2, "income": 1, "owner": 1},
+       {"id": "f4_4", "name": "Black Forest", "map": "thornwood", "mission": "breakthrough", "x": 0.4, "y": 0.504, "links": ["f4_1", "f4_2", "f4_6", "f4_8"], "hour": 1, "weather": 5, "income": 1, "owner": 1},
+       {"id": "f4_5", "name": "Hermit's Bridge", "map": "frost_pass", "mission": "breakthrough", "x": 0.866, "y": 0.871, "links": ["f4_2", "f4_3", "f4_7"], "hour": 0, "weather": 1, "income": 1, "owner": 1},
+       {"id": "f4_6", "name": "Snowline", "map": "frost_pass", "mission": "breakthrough", "x": 0.405, "y": 0.314, "links": ["f4_4", "f4_8", "f4_10"], "hour": 1, "weather": 2, "income": 1, "owner": 1},
+       {"id": "f4_7", "name": "Upper Sawmill", "map": "frost_pass", "mission": "conquest", "x": 0.86, "y": 0.657, "links": ["f4_3", "f4_5", "f4_9"], "hour": 0, "weather": 5, "income": 1, "owner": 1},
+       {"id": "f4_8", "name": "Frozen Weir", "map": "larkspur_delta", "mission": "breakthrough", "x": 0.636, "y": 0.388, "links": ["f4_4", "f4_6", "f4_9", "f4_10"], "hour": 0, "weather": 2, "income": 1, "owner": 1},
+       {"id": "f4_9", "name": "Eagle Redoubt", "map": "frost_pass", "mission": "assault", "x": 0.903, "y": 0.397, "links": ["f4_7", "f4_8", "f4_10", "f4_11"], "hour": 0, "weather": 2, "income": 1, "owner": 1},
+       {"id": "f4_10", "name": "Wolf Wood", "map": "thornwood", "mission": "conquest", "x": 0.723, "y": 0.209, "links": ["f4_6", "f4_8", "f4_9", "f4_11"], "hour": 1, "weather": 5, "income": 1, "owner": 1},
+       {"id": "f4_11", "name": "Frost Pass", "map": "frost_pass", "mission": "breakthrough", "x": 0.9, "y": 0.12, "links": ["f4_9", "f4_10"], "hour": 2, "weather": 5, "income": 2, "owner": 1}
+     ]},
+    {"name": "The Road to Karst", "intro": "The last of their army has fallen back on the capital. There is no more ground to give up.", "outro": "The flag is down over the Citadel. The war is over.", "home": "f5_0", "enemy_home": "f5_11", "need": 10, "strength": 1.1, "enemy_fleet": [["car", 1], ["truck", 1], ["launch", 1], ["apc", 1], ["flak", 1], ["tank", 1], ["patrol", 1], ["lift", 1], ["gunship", 1], ["fighter", 1], ["striker", 1]],
+     "territories": [
+       {"id": "f5_0", "name": "Northgate Camp", "map": "harrow_valley", "mission": "breakthrough", "x": 0.1, "y": 0.88, "links": ["f5_1", "f5_2"], "hour": 0, "weather": 3, "income": 2, "owner": 0},
+       {"id": "f5_1", "name": "The Suburbs", "map": "karst_citadel", "mission": "conquest", "x": 0.38, "y": 0.905, "links": ["f5_0", "f5_2", "f5_3"], "hour": 1, "weather": 3, "income": 1, "owner": 1},
+       {"id": "f5_2", "name": "Tram Depot", "map": "ironworks", "mission": "hunt", "x": 0.297, "y": 0.728, "links": ["f5_0", "f5_1", "f5_5", "f5_6"], "hour": 2, "weather": 3, "income": 1, "owner": 1},
+       {"id": "f5_3", "name": "Canal Side", "map": "larkspur_delta", "mission": "breakthrough", "x": 0.641, "y": 0.911, "links": ["f5_1", "f5_6"], "hour": 0, "weather": 1, "income": 1, "owner": 1},
+       {"id": "f5_4", "name": "Printworks", "map": "karst_citadel", "mission": "breakthrough", "x": 0.086, "y": 0.296, "links": ["f5_5", "f5_7", "f5_8"], "hour": 0, "weather": 4, "income": 1, "owner": 1},
+       {"id": "f5_5", "name": "The Ironworks", "map": "ironworks", "mission": "conquest", "x": 0.339, "y": 0.427, "links": ["f5_2", "f5_4", "f5_6", "f5_8"], "hour": 1, "weather": 1, "income": 1, "owner": 1},
+       {"id": "f5_6", "name": "Rolling Mills", "map": "ironworks", "mission": "breakthrough", "x": 0.531, "y": 0.546, "links": ["f5_2", "f5_3", "f5_5", "f5_9"], "hour": 1, "weather": 2, "income": 1, "owner": 1},
+       {"id": "f5_7", "name": "Garden Quarter", "map": "karst_citadel", "mission": "breakthrough", "x": 0.2, "y": 0.153, "links": ["f5_4", "f5_8"], "hour": 1, "weather": 3, "income": 1, "owner": 1},
+       {"id": "f5_8", "name": "River Gate", "map": "larkspur_delta", "mission": "assault", "x": 0.435, "y": 0.162, "links": ["f5_4", "f5_5", "f5_7", "f5_10"], "hour": 0, "weather": 4, "income": 1, "owner": 1},
+       {"id": "f5_9", "name": "Cathedral Row", "map": "karst_citadel", "mission": "breakthrough", "x": 0.838, "y": 0.492, "links": ["f5_6", "f5_10", "f5_11"], "hour": 2, "weather": 3, "income": 1, "owner": 1},
+       {"id": "f5_10", "name": "Power Station", "map": "ironworks", "mission": "conquest", "x": 0.689, "y": 0.088, "links": ["f5_8", "f5_9", "f5_11"], "hour": 1, "weather": 4, "income": 1, "owner": 1},
+       {"id": "f5_11", "name": "Karst Citadel", "map": "karst_citadel", "mission": "breakthrough", "x": 0.9, "y": 0.12, "links": ["f5_9", "f5_10"], "hour": 0, "weather": 1, "income": 2, "owner": 1}
+     ]}
+  ]
+}

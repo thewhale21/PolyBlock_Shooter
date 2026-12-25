@@ -41,3 +41,62 @@ static func column(gap: int) -> VBoxContainer:
 	var v: VBoxContainer = VBoxContainer.new()
 	v.add_theme_constant_override("separation", gap)
 	return v
+
+
+# --- Rows with a name on the left and a control on the right ---------------------------
+
+static func row(box: Control, title: String) -> HBoxContainer:
+	var line: HBoxContainer = HBoxContainer.new()
+	var name_label: Label = label(title, 16)
+	name_label.custom_minimum_size = Vector2(205.0, 0.0)
+	line.add_child(name_label)
+	box.add_child(line)
+	return line
+
+
+static func tick(box: Control, title: String, on: bool, setter: Callable) -> void:
+	var tick_box: CheckBox = CheckBox.new()
+	tick_box.text = title
+	tick_box.button_pressed = on
+	tick_box.add_theme_font_size_override("font_size", 13)
+	tick_box.toggled.connect(setter)
+	box.add_child(tick_box)
+
+
+static func check(box: Control, title: String, on: bool, setter: Callable) -> void:
+	tick(row(box, title), "", on, setter)
+
+
+static func slider(box: Control, title: String, low: int, high: int, step: int, value: int, setter: Callable) -> HSlider:
+	var line: HBoxContainer = row(box, title)
+	var bar: HSlider = HSlider.new()
+	bar.min_value = low
+	bar.max_value = high
+	bar.step = step
+	bar.value = value
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(bar)
+	var number: Label = label(str(value), 16)
+	number.custom_minimum_size = Vector2(50.0, 0.0)
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	line.add_child(number)
+	bar.value_changed.connect(_on_slider.bind(number, setter))
+	return bar
+
+
+static func _on_slider(value: float, number: Label, setter: Callable) -> void:
+	number.text = str(int(value))
+	setter.call(int(value))
+
+
+static func choice(box: Control, title: String, options: Array, selected: int, setter: Callable) -> void:
+	var line: HBoxContainer = row(box, title)
+	var menu: OptionButton = OptionButton.new()
+	for text in options:
+		menu.add_item(str(text))
+	if selected < options.size():
+		menu.select(selected)
+	menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu.item_selected.connect(setter)
+	line.add_child(menu)

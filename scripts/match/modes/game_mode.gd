@@ -1,0 +1,101 @@
+class_name GameMode
+extends RefCounted
+## Rules that differ between modes. MatchManager keeps the score; a mode decides what counts.
+## To add one: extend this class and add it to `create` and `LIST`.
+
+const LIST: Array = [
+	{"id": "conquest", "name": "Conquest", "about": "Hold objectives to drain the enemy's tickets."},
+	{"id": "deathmatch", "name": "Team Deathmatch", "about": "No objectives. Every loss costs a ticket."},
+	{"id": "defence", "name": "Point Defence", "about": "Your side holds everything. Survive the assault."},
+	{"id": "assault", "name": "Assault", "about": "The enemy holds everything. Take it all before your tickets run out."},
+	{"id": "breakthrough", "name": "Breakthrough", "about": "Push the enemy back one sector at a time. Each sector taken brings reinforcements."},
+	{"id": "holdline", "name": "Hold the Line", "about": "The enemy attacks sector by sector. Stop them before the last one falls."},
+	{"id": "sandbox", "name": "Sandbox", "about": "Endless war. Pause to place vehicles where you stand."},
+]
+
+var rules: MatchManager
+
+
+static func create(id: String, owner_rules: MatchManager) -> GameMode:
+	var mode: GameMode = null
+	if id == "deathmatch":
+		mode = DeathmatchMode.new()
+	elif id == "defence" or id == "assault":
+		mode = DefenceMode.new()
+		mode.set_attacker(owner_rules.battle.config.player_team if id == "assault" else 1 - owner_rules.battle.config.player_team)
+	elif id == "breakthrough" or id == "holdline":
+		mode = BreakthroughMode.new()
+		mode.set_attacker(owner_rules.battle.config.player_team if id == "breakthrough" else 1 - owner_rules.battle.config.player_team)
+	elif id == "sandbox":
+		mode = SandboxMode.new()
+	else:
+		mode = GameMode.new()
+	mode.rules = owner_rules
+	return mode
+
+
+func set_attacker(_team: int) -> void:
+	pass
+
+
+## Called once the objectives exist.
+func setup() -> void:
+	pass
+
+
+func can_capture(_p: CapturePoint) -> bool:
+	return true
+
+
+func shows_points() -> bool:
+	return true
+
+
+## Whether to show an objective on screen at all.
+func marks(p: CapturePoint) -> bool:
+	return shows_points() or in_play(p, 0)
+
+
+## Whether a team is losing badly enough for its one last push.
+func needs_push(team: int) -> bool:
+	if unlimited(team):
+		return false
+	var whole: float = float(rules.initial[team])
+	var left: float = float(rules.tickets[team])
+	if unlimited(1 - team):
+		return left < whole * 0.35
+	return left < whole * 0.55 and float(rules.tickets[1 - team]) / float(rules.initial[1 - team]) - left / whole > 0.2
+
+
+func unlimited(_team: int) -> bool:
+	return false
+
+
+func on_captured(_p: CapturePoint) -> void:
+	pass
+
+
+## Every few seconds: holding more ground drains the other side.
+func bleed() -> void:
+	var lead: int = rules.held_by(0) - rules.held_by(1)
+	if lead > 0:
+		rules.lose_tickets(1, lead)
+	elif lead < 0:
+		rules.lose_tickets(0, -lead)
+
+
+func on_time_up() -> void:
+	var best: int = -1
+	if rules.tickets[0] != rules.tickets[1]:
+		best = 0 if rules.tickets[0] > rules.tickets[1] else 1
+	rules.finish(best, "Time ran out")
+
+
+## Whether a team may spawn, rearm and repair at an objective.
+func is_friendly(p: CapturePoint, team: int) -> bool:
+	return p.team == team and p.enemies_of(team) == 0
+
+
+## Whether an objective still matters to a team's planning.
+func in_play(_p: CapturePoint, _team: int) -> bool:
+	return true

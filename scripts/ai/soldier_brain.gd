@@ -24,17 +24,23 @@ func think(s: Soldier) -> void:
 		return
 	_perceive(s)
 	_look_for_armour(s)
+	if s.loft != null:
+		_manage_kit(s)
+		battle.lofts.think(s)
+		return
 	_separate(s)
 	_manage_kit(s)
 	_choose_state(s)
 	_choose_goal(s)
 	_consider_grenade(s)
+	battle.fieldcraft.think(s)
 
 
 ## Walks to a claimed seat. Returns false once the claim has lapsed.
 func _go_aboard(s: Soldier) -> bool:
 	var v: Vehicle = s.board
-	if not v.alive or v.departed or v.team != s.team or v.crew[s.board_seat] != null or v.claims[s.board_seat] != s or battle.now - v.claimed_at > 40.0:
+	var called: bool = v.driver() != null and v.driver().is_player
+	if not v.alive or (v.departed and v.def.move != "static" and not called) or v.team != s.team or v.crew[s.board_seat] != null or v.claims[s.board_seat] != s or battle.now - v.claimed_at > 40.0:
 		battle.vehicles.cancel_claim(s)
 		return false
 	if v.covers(s.pos, 1.9):
@@ -62,10 +68,12 @@ func _look_for_armour(s: Soldier) -> void:
 		return
 	var best_d: float = 100.0
 	for v in battle.vehicles.all:
-		if not v.alive or v.team == s.team or v.occupants() == 0:
+		if not v.alive or v.team == s.team or v.occupants() == 0 or v.def.move == "plane" and not v.grounded:
 			continue
-		var d: float = Squad.flat_distance(v.pos, s.pos)
-		if d > 9.0 and d < best_d and battle.line_clear(s.pos + Vector3(0.0, 1.62, 0.0), v.center()):
+		var d: float = v.pos.distance_to(s.pos)
+		if v.airborne() and d > 55.0:
+			continue
+		if d > 9.0 and d < best_d and battle.sight_clear(s.pos + Vector3(0.0, 1.62, 0.0), v.center(), s.vehicle, v):
 			best_d = d
 			s.rocket_target = v
 	if s.rocket_target != old:
@@ -76,7 +84,7 @@ func _perceive(s: Soldier) -> void:
 	var now: float = battle.now
 	var old: Soldier = s.target
 	s.target_visible = false
-	var view: float = float(battle.config.level()["view"])
+	var view: float = float(battle.config.level()["view"]) * battle.sight
 	if s.weapon().def.id == "sniper":
 		view *= 1.4
 	var forward: Vector3 = s.facing()
@@ -90,6 +98,9 @@ func _perceive(s: Soldier) -> void:
 			continue
 		var heard: bool = now - e.last_fired < 1.2 and d < HEARING
 		var seen: bool = d < 7.0 or forward.dot(to / maxf(d, 0.01)) > FOV_COS
+		var marked: bool = e.marked_until > now
+		if marked and d < 90.0:
+			seen = true
 		if not heard and not seen:
 			continue
 		# Crouched, still targets are harder to notice at a distance.
@@ -98,8 +109,14 @@ func _perceive(s: Soldier) -> void:
 			score *= 1.6
 			if score > view:
 				continue
+		if e.prone and now - e.last_fired > 1.5:
+			score *= 1.7
+			if score > view:
+				continue
 		if e == old:
 			score *= 0.6
+		if marked:
+			score *= 0.8
 		if heard and not s.target_visible and now - s.threat_time > 1.5:
 			s.threat_pos = e.pos
 			s.threat_time = now
@@ -108,8 +125,8 @@ func _perceive(s: Soldier) -> void:
 	var eye: Vector3 = s.pos + Vector3(0.0, 1.62, 0.0) if s.state == Soldier.State.COVER else s.eye()
 	for c in candidates:
 		var e: Soldier = c[1]
-		var chest_clear: bool = battle.line_clear(eye, e.chest())
-		if chest_clear or battle.line_clear(eye, e.eye()):
+		var chest_clear: bool = battle.sight_clear(eye, e.chest(), s.vehicle, e.vehicle)
+		if chest_clear or battle.sight_clear(eye, e.eye(), s.vehicle, e.vehicle):
 			s.target_visible = true
 			s.target_high = not chest_clear
 			s.threat_pos = e.pos
@@ -120,6 +137,7 @@ func _perceive(s: Soldier) -> void:
 				s.burst_left = 0
 			if s.squad != null:
 				s.squad.report_contact(e.pos, now)
+				battle.spotting.call_out(s, e)
 			return
 	if old != null and (not old.alive or now - s.threat_time > 4.0):
 		s.target = null
@@ -202,6 +220,8 @@ func _choose_state(s: Soldier) -> void:
 	if s.cover != null:
 		s.leave_cover()
 		s.clear_path()
+		if s.stair_goal != null:
+			battle.lofts.release(s)
 	s.state = Soldier.State.ENGAGE if s.target_visible else Soldier.State.ADVANCE
 
 
@@ -224,6 +244,8 @@ func _choose_goal(s: Soldier) -> void:
 	var squad: Squad = s.squad
 	var bounding: bool = squad.is_bounding(s, now)
 	s.speed_scale = squad.pace_for(s, squad.goal_for(s))
+	if squad.led and Squad.flat_distance(s.pos, squad.goal_for(s)) > 9.0:
+		s.speed_scale = 1.3
 	if s.state == Soldier.State.ENGAGE:
 		# The holding fireteam stops to shoot; the bounding one presses on while firing.
 		var close: bool = Squad.flat_distance(s.pos, s.threat_pos) < 14.0
@@ -232,14 +254,29 @@ func _choose_goal(s: Soldier) -> void:
 			return
 		s.speed_scale = 0.62
 	var goal: Vector3 = squad.goal_for(s)
+	if battle.leadership.aide == s:
+		goal = battle.leadership.aide_goal
+	if s.patient != null:
+		goal = s.patient
+	if s.patient == null and battle.leadership.aide != s and s.hop == null:
+		if s.stair_goal == null and battle.rooms.assault(s):
+			return
+		if s.stair_goal == null and battle.rooms.garrison(s):
+			return
+	elif s.nest != null or s.breach != null:
+		battle.rooms.release(s)
 	var at_goal: bool = Squad.flat_distance(s.pos, goal) < 2.5
 	if at_goal:
 		var hunt: Soldier = _find_intruder(s)
 		if hunt != null and now - s.idle_since > 2.5:
+			if battle.lofts.chase(s, hunt):
+				return
 			goal = hunt.pos
 			at_goal = false
 	else:
 		s.idle_since = now
+	if battle.lofts.consider(s, at_goal):
+		return
 	if at_goal:
 		return
 	if not s.path_pending and (not s.has_path() or Squad.flat_distance(s.path_goal, goal) > 6.0):
@@ -289,6 +326,26 @@ func _consider_grenade(s: Soldier) -> void:
 	battle.projectiles.throw_grenade(s, s.eye() + Vector3(0.0, 0.2, 0.0), v)
 
 
+## Riders in open seats keep a lookout and fire their own weapons.
+func ride(s: Soldier, dt: float) -> void:
+	if s.sheltered or s.seat == 0 or s.vehicle.has_gun_at(s.seat):
+		return
+	for w in s.weapons:
+		w.tick(dt)
+	if s.weapon().ammo <= 0:
+		s.weapon().start_reload()
+	if battle.now >= s.next_think:
+		s.next_think = battle.now + 0.4
+		_perceive(s)
+	if s.target == null or not s.target_visible or not s.target.alive:
+		return
+	s.state = Soldier.State.ENGAGE
+	var aim: Vector3 = _aim_point(s) - s.eye()
+	s.yaw = atan2(-aim.x, -aim.z)
+	s.pitch = atan2(aim.y, Vector2(aim.x, aim.z).length())
+	_shoot(s, aim)
+
+
 # --- Execution ---------------------------------------------------------------------
 
 func act(s: Soldier, dt: float) -> void:
@@ -304,6 +361,10 @@ func act(s: Soldier, dt: float) -> void:
 		aim = s.threat_pos + Vector3(0.0, 1.0, 0.0) - s.eye()
 	elif s.vel.length_squared() > 0.5:
 		aim = s.vel
+	elif s.post != null:
+		aim = s.post["normal"]
+	elif s.nest != null and not s.has_path():
+		aim = -s.nest.normal
 	elif s.squad.point != null and not s.has_path():
 		# Watch outwards from the objective, with a bias towards the enemy.
 		aim = (s.pos - s.squad.point.pos).normalized() + (battle.base_position(1 - s.team) - s.pos).normalized()
@@ -318,7 +379,10 @@ func act(s: Soldier, dt: float) -> void:
 
 ## Stops, shoulders the launcher, leads the target and fires.
 func _aim_rocket(s: Soldier, dt: float) -> void:
+	if s.climbing():
+		return
 	s.crouching = false
+	s.prone = false
 	s.clear_path()
 	var v: Vehicle = s.rocket_target
 	var tube: WeaponState = s.weapons[1]
@@ -330,6 +394,8 @@ func _aim_rocket(s: Soldier, dt: float) -> void:
 	s.pitch = atan2(aim.y, Vector2(aim.x, aim.z).length())
 	if absf(diff) > 0.08 or battle.now - s.rocket_since < 0.7 + float(battle.config.level()["reaction"]):
 		return
+	if _masked(s, s.eye() + s.facing() * 0.6, aim):
+		return
 	s.weapon_index = 1
 	system.fire(s, s.eye() + s.facing() * 0.6, aim.normalized(), tube.def.spread_ads + float(battle.config.level()["aim_error"]) * 1.1)
 	s.weapon_index = 0
@@ -337,8 +403,14 @@ func _aim_rocket(s: Soldier, dt: float) -> void:
 
 func _posture(s: Soldier) -> void:
 	var now: float = battle.now
-	if s.has_path():
+	if s.hop != null:
+		return
+	if s.prone or s.has_path() or s.climbing():
 		s.crouching = false
+		return
+	if s.loft != null:
+		# Up at the window to look and shoot; down behind the sill to reload or when the rounds are coming in.
+		s.crouching = s.weapon().reload_left > 0.0 or s.suppression > 0.75
 		return
 	if s.state == Soldier.State.RETREAT:
 		s.crouching = true
@@ -354,6 +426,9 @@ func _posture(s: Soldier) -> void:
 			s.crouching = now > s.peek_until
 	elif s.state == Soldier.State.ENGAGE:
 		s.crouching = not s.target_high and Squad.flat_distance(s.pos, s.threat_pos) > 25.0 and s.id % 3 != 0
+	elif s.nest != null:
+		# Standing at the window; down behind the sill to reload or when it gets too hot.
+		s.crouching = s.weapon().reload_left > 0.0 or s.suppression > 0.75
 	else:
 		s.crouching = now - s.threat_time < 4.0
 
@@ -367,6 +442,27 @@ func _aim_point(s: Soldier) -> Vector3:
 	return point + t.vel * time + Vector3(0.0, 0.5 * def.gravity * time * time, 0.0)
 
 
+## True while a friend is in the line of fire. Holds the trigger, and after a moment steps out to one side.
+func _masked(s: Soldier, from: Vector3, aim: Vector3) -> bool:
+	var friend: Soldier = battle.projectiles.friend_in_line(s, from, from + aim.limit_length(60.0), 0.12)
+	if friend == null:
+		s.masked_since = -1.0
+		return false
+	var now: float = battle.now
+	if s.masked_since < 0.0:
+		s.masked_since = now
+	s.next_burst = maxf(s.next_burst, now + 0.12)
+	if now - s.masked_since > 0.4 and now > s.dodge_until and s.loft == null and s.vehicle == null:
+		# Away from the friend, across the line of fire.
+		var side: Vector3 = Vector3(-aim.z, 0.0, aim.x).normalized()
+		if side.dot(s.pos - friend.pos) < 0.0:
+			side = -side
+		s.dodge = side * 2.6
+		s.dodge_until = now + 0.7
+		s.masked_since = now
+	return true
+
+
 func _shoot(s: Soldier, aim: Vector3) -> void:
 	var now: float = battle.now
 	var level: Dictionary = battle.config.level()
@@ -378,12 +474,16 @@ func _shoot(s: Soldier, aim: Vector3) -> void:
 		return
 	if aim.length() > w.def.ai_range * 1.3:
 		return
+	if _masked(s, s.eye() + s.facing() * 0.5, aim):
+		return
 	if s.burst_left <= 0:
 		s.burst_left = battle.rng.randi_range(w.def.burst_min, w.def.burst_max)
 	var error: float = float(level["aim_error"]) * (1.0 + 1.6 * exp(-on_target * 0.9) + s.suppression * 1.2)
 	if s.moving():
 		error *= 1.7
-	if s.crouching:
+	if s.prone:
+		error *= 0.62
+	elif s.crouching:
 		error *= 0.8
 	if w.def.id == "sniper":
 		error *= 0.55

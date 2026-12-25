@@ -8,12 +8,15 @@ var roles: Array = []
 
 
 func _init() -> void:
-	var data: Dictionary = DataLoader.read_json("res://data/weapons.json")
-	for entry in data["weapons"]:
+	for entry in DataLoader.collect("weapons.json", "weapons", "id"):
+		if DataLoader.missing(entry, WeaponDef.REQUIRED, "Weapon " + str(entry["id"])):
+			continue
 		var w: WeaponDef = WeaponDef.from_dict(entry)
 		weapons[w.id] = w
 		order.append(w.id)
-	roles = data["roles"]
+	for role in DataLoader.read_json("res://data/weapons.json")["roles"]:
+		if weapons.has(role["weapon"]):
+			roles.append(role)
 
 
 func make(id: String) -> WeaponState:

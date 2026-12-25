@@ -5,19 +5,35 @@ var battle: Battle
 var world: Node3D
 var player: Player
 var overview: Camera3D
+var death_cam: DeathCam
+var map_view: MapView
+var effects: Effects
 var layer: CanvasLayer
 var menu: MainMenu
 var hud: Hud
 var deploy: DeployScreen
 var message: MessageScreen
 var last_config: BattleConfig = null
+var war: Campaign = null
+var war_screen: CampaignScreen
+var editor: MapEditor
+var photo: PhotoMode
+## Set while playing a map from the editor, so the pause menu can go back there.
+var testing_map: bool = false
 var orbit: float = 0.0
-var battle_serial: int = 0
+var pacer: Pacer
+var tuning: bool = false
+var training: Training
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Settings.load_file()
+	Progress.load_file()
 	Controls.register()
+	Settings.apply(get_viewport())
+	# Slow the battle down rather than fall ever further behind.
+	Engine.max_physics_steps_per_frame = 4
 	layer = CanvasLayer.new()
 	add_child(layer)
 	if OS.get_cmdline_user_args().has("--selftest"):
@@ -25,24 +41,170 @@ func _ready() -> void:
 		add_child(test)
 		test.run()
 		return
+	if OS.get_cmdline_user_args().has("--photos"):
+		var photos: PhotoTest = PhotoTest.new()
+		add_child(photos)
+		photos.run()
+		return
+	if OS.get_cmdline_user_args().has("--bench"):
+		var bench: Bench = Bench.new()
+		add_child(bench)
+		bench.run()
+		return
+	pacer = Pacer.new()
+	add_child(pacer)
+	pacer.reset()
 	show_menu()
 
 
+## The war map, over the same kind of backdrop as the menu.
+func show_campaign() -> void:
+	if war == null:
+		war = Campaign.new()
+		if not war.load_file():
+			war.begin(last_config.difficulty if last_config != null else 1)
+	_build_backdrop()
+	war_screen = CampaignScreen.new()
+	layer.add_child(war_screen)
+	war_screen.setup(war)
+	war_screen.fight_requested.connect(start_battle)
+	war_screen.closed.connect(show_menu)
+	war_screen.war_chosen.connect(_on_war_chosen)
+
+
+func _on_war_chosen(path: String) -> void:
+	war = Campaign.new(path)
+	if not war.load_file():
+		war.begin(last_config.difficulty if last_config != null else 1)
+	show_campaign()
+
+
+func show_editor() -> void:
+	testing_map = false
+	_build_backdrop()
+	editor = MapEditor.new()
+	layer.add_child(editor)
+	editor.setup()
+	editor.closed.connect(show_menu)
+	editor.test_requested.connect(_on_test_map)
+
+
+func _on_test_map(path: String) -> void:
+	var config: BattleConfig = BattleConfig.new()
+	config.map_path = path
+	config.objectives = 26
+	start_battle(config)
+	testing_map = true
+
+
 func show_menu() -> void:
+	testing_map = false
+	if war != null:
+		war.fighting = ""
+	_build_backdrop()
+	menu = MainMenu.new()
+	if last_config != null and last_config.fleets.is_empty():
+		menu.config = last_config
+	menu.start_requested.connect(start_battle)
+	menu.campaign_requested.connect(show_campaign)
+	menu.editor_requested.connect(show_editor)
+	menu.quit_requested.connect(_quit)
+	menu.settings_changed.connect(_on_settings_changed)
+	menu.tune_requested.connect(_tune)
+	menu.training_requested.connect(start_training)
+	layer.add_child(menu)
+
+
+func _build_backdrop() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var backdrop: BattleConfig = BattleConfig.new()
 	backdrop.with_player = false
-	backdrop.soldiers_per_side = 32
+	backdrop.soldiers = [32, 32]
 	backdrop.tickets = 9999
 	backdrop.time_limit = 99999.0
-	_build_battle(backdrop)
-	menu = MainMenu.new()
 	if last_config != null:
-		menu.config = last_config
-	menu.start_requested.connect(start_battle)
-	menu.quit_requested.connect(_quit)
-	layer.add_child(menu)
+		backdrop.map_path = last_config.map_path
+		backdrop.hour = last_config.hour
+		backdrop.weather = last_config.weather
+	_build_battle(backdrop)
+
+
+func _on_settings_changed() -> void:
+	Settings.apply(get_viewport())
+	Settings.save_file()
+	if pacer != null:
+		pacer.reset()
+	if is_instance_valid(map_view):
+		map_view.apply_quality()
+	if is_instance_valid(effects):
+		effects.apply_quality()
+
+
+## Tries the presets from Medium down against the battle behind the menu, and keeps the first that runs smoothly.
+func _tune() -> void:
+	if tuning or battle == null:
+		return
+	tuning = true
+	menu.visible = false
+	pacer.set_process(false)
+	var vsync: bool = Settings.vsync
+	Settings.vsync = false
+	var note: Label = UiKit.label("Trying picture settings...", 28)
+	note.position = Vector2(60.0, 60.0)
+	layer.add_child(note)
+	var got: float = 0.0
+	for i in [2, 1, 0]:
+		Settings.set_quality(i)
+		_on_settings_changed()
+		await Bench.rate(self, 1.2)
+		got = await Bench.rate(self, 2.5)
+		if got >= 66.0:
+			break
+	if got < 40.0:
+		Settings.target = 30
+	elif got < 55.0:
+		Settings.target = 45
+	else:
+		Settings.target = 60
+	Settings.vsync = vsync
+	_on_settings_changed()
+	pacer.set_process(true)
+	note.queue_free()
+	tuning = false
+	show_menu()
+	_show_message("Settings chosen", "%s quality, aiming for %d frames a second.\n\nThis PC managed %d. You can change any of it in Settings." % [Settings.QUALITY[Settings.quality]["name"], Settings.target, int(got)], Color.WHITE, [["Good", _close_message]])
+
+
+func _close_message() -> void:
+	if message != null:
+		message.queue_free()
+		message = null
+
+
+func start_training() -> void:
+	var config: BattleConfig = BattleConfig.new()
+	config.mode = "sandbox"
+	config.map_path = "res://data/training_ground.json"
+	config.soldiers = [7, 8]
+	config.difficulty = 0
+	config.invincible = true
+	config.dormant = 1
+	_build_battle(config)
+	training = Training.new()
+	layer.add_child(training)
+	training.setup(battle, player)
+	training.finished.connect(_on_trained)
+	deploy.visible = false
+	player.loadout = {}
+	player.deploy(battle.map.ground(0.0, 114.0), "ar")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _on_trained() -> void:
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_show_message("Training complete", "You know the basics. Planes are the one thing left to try: hold forward for speed, then look up.", Color.WHITE, [["Start the campaign", show_campaign], ["Keep practising", _resume], ["Main menu", show_menu]])
 
 
 func start_battle(config: BattleConfig) -> void:
@@ -52,7 +214,9 @@ func start_battle(config: BattleConfig) -> void:
 
 
 func _clear() -> void:
-	for node in [world, menu, hud, deploy, message]:
+	if player != null:
+		Progress.save_file()
+	for node in [world, menu, hud, deploy, message, war_screen, editor, photo, training]:
 		if is_instance_valid(node):
 			node.queue_free()
 	world = null
@@ -62,18 +226,23 @@ func _clear() -> void:
 	hud = null
 	deploy = null
 	message = null
+	death_cam = null
+	war_screen = null
+	editor = null
+	photo = null
+	training = null
+	layer.visible = true
 
 
 func _build_battle(config: BattleConfig) -> void:
 	_clear()
-	battle_serial += 1
 	world = Node3D.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
 	battle = Battle.new()
 	world.add_child(battle)
 	battle.start(config)
-	var map_view: MapView = MapView.new()
+	map_view = MapView.new()
 	world.add_child(map_view)
 	map_view.setup(battle)
 	var vehicle_view: VehicleView = VehicleView.new()
@@ -83,12 +252,15 @@ func _build_battle(config: BattleConfig) -> void:
 	var soldier_view: SoldierView = SoldierView.new()
 	world.add_child(soldier_view)
 	soldier_view.setup(battle)
-	var effects: Effects = Effects.new()
+	effects = Effects.new()
 	world.add_child(effects)
 	effects.setup(battle)
 	var sound: Sound = Sound.new()
 	world.add_child(sound)
 	sound.setup(battle)
+	var weather: Weather = Weather.new()
+	world.add_child(weather)
+	weather.setup(battle, map_view, sound)
 	overview = Camera3D.new()
 	overview.fov = 55.0
 	overview.far = 1200.0
@@ -100,15 +272,27 @@ func _build_battle(config: BattleConfig) -> void:
 	player = Player.new()
 	world.add_child(player)
 	player.setup(battle, sound)
+	player.effects = effects
+	death_cam = DeathCam.new()
+	world.add_child(death_cam)
+	death_cam.setup(battle, player)
+	death_cam.finished.connect(_show_deploy)
+	var radio: Radio = Radio.new()
+	world.add_child(radio)
+	radio.setup(battle, sound)
 	hud = Hud.new()
 	layer.add_child(hud)
 	hud.setup(battle, player)
+	hud.death_cam = death_cam
 	deploy = DeployScreen.new()
 	layer.add_child(deploy)
 	deploy.setup(battle)
 	deploy.deploy_requested.connect(_on_deploy)
+	deploy.vehicle_requested.connect(_on_deploy_vehicle)
+	deploy.seat_requested.connect(_on_deploy_seat)
 	battle.soldiers.killed.connect(_on_killed)
 	battle.rules.finished.connect(_on_finished)
+	battle.rescue.player_revived.connect(_on_revived)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -116,14 +300,16 @@ func _build_battle(config: BattleConfig) -> void:
 func _place_overview() -> void:
 	if battle.config.with_player:
 		var home: float = signf(battle.base_position(battle.config.player_team).z)
-		overview.position = Vector3(0.0, 215.0, home * 265.0)
-		overview.look_at(Vector3(0.0, 0.0, home * 42.0), Vector3.UP)
+		var span: float = battle.map.size / 480.0
+		overview.position = Vector3(0.0, 215.0 * span, home * 265.0 * span)
+		overview.look_at(Vector3(0.0, 0.0, home * 42.0 * span), Vector3.UP)
 	else:
 		overview.position = Vector3(sin(orbit) * 120.0, 46.0, cos(orbit) * 120.0)
 		overview.look_at(Vector3(0.0, 4.0, 0.0), Vector3.UP)
 
 
 func _process(delta: float) -> void:
+	_focus_something()
 	if battle == null or overview == null:
 		return
 	if not battle.config.with_player:
@@ -136,16 +322,46 @@ func _process(delta: float) -> void:
 
 func _on_deploy(where: Vector3, primary: String) -> void:
 	deploy.visible = false
+	player.loadout = Progress.kit(Progress.current)
 	player.deploy(where, primary)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-func _on_killed(victim: Soldier, _killer: Soldier, _label: String, _headshot: bool, _shove: Vector3) -> void:
+## Starts the player in the driving seat of a vehicle picked on the deploy screen.
+func _on_deploy_vehicle(v: Vehicle, primary: String) -> void:
+	if not v.alive or not battle.vehicles.make_room(v):
+		return
+	_on_deploy(v.pos, primary)
+	player.board(v, 0)
+
+
+## Joins a squad mate's vehicle.
+func _on_deploy_seat(v: Vehicle, seat: int, primary: String) -> void:
+	if not v.alive or v.crew[seat] != null:
+		return
+	_on_deploy(battle.map.ground(v.pos.x, v.pos.z), primary)
+	player.board(v, seat)
+
+
+func _on_killed(victim: Soldier, killer: Soldier, _label: String, _headshot: bool, _shove: Vector3) -> void:
 	if not victim.is_player:
 		return
-	var serial: int = battle_serial
-	await get_tree().create_timer(1.6, false).timeout
-	if serial != battle_serial or battle == null or battle.rules.over:
+	# The arms and lamp vanish with the player; the death camera takes over and hands back to _show_deploy.
+	death_cam.begin(killer)
+
+
+## Brought round by a medic. The death camera or deploy screen gives way.
+func _on_revived(where: Vector3) -> void:
+	if player == null or player.is_active():
+		return
+	death_cam.running = false
+	deploy.visible = false
+	player.revive(where)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _show_deploy() -> void:
+	if battle == null or battle.rules.over or player == null or player.is_active():
 		return
 	overview.current = true
 	deploy.visible = true
@@ -160,20 +376,36 @@ func _on_finished(winner: int, reason: String) -> void:
 	if winner >= 0:
 		title = "Victory" if winner == mine else "Defeat"
 	var s: Soldier = battle.soldiers.player
-	var body: String = "%s.\n\n%s %d tickets, %s %d tickets\nYour kills %d, deaths %d, captures %d\nObjectives changed hands %d times" % [reason, Factions.short_name(0), battle.rules.tickets[0], Factions.short_name(1), battle.rules.tickets[1], s.kills, s.deaths, s.captures, battle.rules.changes]
+	var body: String = "%s.\n\n%s %d tickets, %s %d tickets\nYour kills %d, deaths %d, captures %d\nObjectives changed hands %d times\n\n%s" % [reason, Factions.short_name(0), battle.rules.tickets[0], Factions.short_name(1), battle.rules.tickets[1], s.kills, s.deaths, s.captures, battle.rules.changes, battle.tally.report()]
+	if war != null and war.fighting != "":
+		var finished_front: Dictionary = war.here()
+		var verdict: String = war.battle_over(winner == mine, battle.now)
+		if verdict == "won":
+			title = "The war is won"
+		elif verdict == "front won":
+			title = "%s: won" % finished_front["name"]
+		elif verdict == "front lost":
+			title = "Thrown back to the start of the front"
+		if verdict == "won" or verdict == "front won":
+			body = "%s\n\n%s" % [str(finished_front.get("outro", "")), body]
+		_show_message(title, body, Factions.color(winner), [["Back to the war map", show_campaign]])
+		return
+	if testing_map:
+		_show_message(title, body, Factions.color(winner), [["Back to the map editor", show_editor], ["Main menu", show_menu]])
+		return
 	_show_message(title, body, Factions.color(winner), [["Fight again", start_battle.bind(battle.config)], ["Main menu", show_menu]])
 
 
-func _show_message(title: String, body: String, color: Color, actions: Array) -> void:
+func _show_message(title: String, body: String, color: Color, actions: Array, content: Control = null) -> void:
 	if message != null:
 		message.queue_free()
 	message = MessageScreen.new()
 	layer.add_child(message)
-	message.setup(title, body, color, actions)
+	message.setup(title, body, color, actions, content)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if battle == null or player == null or battle.rules.over:
+	if battle == null or player == null or battle.rules.over or photo != null:
 		return
 	if event.is_action_pressed("pause"):
 		if get_tree().paused:
@@ -181,9 +413,106 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			get_tree().paused = true
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			_show_message("Paused", "", Color.WHITE, [["Resume", _resume], ["Main menu", show_menu], ["Quit", _quit]])
+			_show_pause()
+	elif event.is_action_pressed("redeploy") and training != null:
+		training.skip()
 	elif event.is_action_pressed("redeploy") and player.is_active() and not get_tree().paused:
 		battle.soldiers.hurt(player.soldier, 9999.0, player.soldier, Vector3.UP, "Redeployed", false)
+
+
+func _show_pause() -> void:
+	_show_message("Paused", "", Color.WHITE, _pause_actions())
+
+
+func _show_settings() -> void:
+	var panel: SettingsPanel = SettingsPanel.new()
+	panel.setup()
+	panel.changed.connect(_on_settings_changed)
+	_show_message("Settings", "", Color.WHITE, [["Back", _show_pause]], panel)
+
+
+func _show_controls() -> void:
+	var panel: ControlsPanel = ControlsPanel.new()
+	panel.setup()
+	panel.changed.connect(_on_settings_changed)
+	_show_message("Controls", "", Color.WHITE, [["Back", _show_pause]], panel)
+
+
+## Sandbox adds one button per vehicle type, placed in front of the player.
+func _pause_actions() -> Array:
+	var actions: Array = [["Resume", _resume]]
+	if battle.config.mode == "sandbox" and player.is_active() and player.soldier.vehicle == null:
+		var kinds: Array = []
+		for id in battle.vehicles.defs:
+			var def: VehicleDef = battle.vehicles.defs[id]
+			if def.move != "boat" or battle.map.boat_nav != null:
+				kinds.append([def.title, _place_vehicle.bind(id)])
+		actions.append(kinds)
+	actions.append(["Photo mode", _start_photo])
+	actions.append(["Settings", _show_settings])
+	actions.append(["Controls", _show_controls])
+	if testing_map:
+		actions.append(["Back to the map editor", show_editor])
+	if war != null and war.fighting != "":
+		actions.append(["Retreat (counts as a defeat)", _retreat])
+	actions.append(["Main menu", show_menu])
+	actions.append(["Quit", _quit])
+	return actions
+
+
+## Freezes the battle and hands over a free camera.
+func _start_photo() -> void:
+	if message != null:
+		message.queue_free()
+		message = null
+	photo = PhotoMode.new()
+	add_child(photo)
+	photo.begin(get_viewport().get_camera_3d())
+	photo.closed.connect(_on_photo_closed)
+	layer.visible = false
+
+
+func _on_photo_closed() -> void:
+	photo = null
+	layer.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_show_pause()
+
+
+func _input(event: InputEvent) -> void:
+	Controls.notice(event)
+
+
+## With a controller there is no pointer, so make sure something on screen can be chosen.
+func _focus_something() -> void:
+	if not Controls.pad or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or get_viewport().gui_get_focus_owner() != null:
+		return
+	var first: Button = _first_button(layer)
+	if first != null:
+		first.grab_focus()
+
+
+func _first_button(from: Node) -> Button:
+	# Later screens sit on top, so look at them first.
+	for i in range(from.get_child_count() - 1, -1, -1):
+		var child: Node = from.get_child(i)
+		if child is Control and not child.visible:
+			continue
+		if child is Button and not child.disabled and child.focus_mode != Control.FOCUS_NONE:
+			return child
+		var inside: Button = _first_button(child)
+		if inside != null:
+			return inside
+	return null
+
+
+func _place_vehicle(id: String) -> void:
+	var ahead: Vector3 = Vector3(-sin(player.look_yaw), 0.0, -cos(player.look_yaw))
+	var where: Vector3 = player.global_position + ahead * (battle.vehicles.defs[id].size.z * 0.5 + 5.0)
+	var limit: float = battle.map.half - 14.0
+	where = Vector3(clampf(where.x, -limit, limit), 0.0, clampf(where.z, -limit, limit))
+	battle.vehicles.add_extra(id, where, player.look_yaw, player.soldier.team)
+	_resume()
 
 
 func _resume() -> void:
@@ -196,4 +525,10 @@ func _resume() -> void:
 
 
 func _quit() -> void:
+	Progress.save_file()
 	get_tree().quit()
+
+
+func _retreat() -> void:
+	get_tree().paused = false
+	battle.rules.finish(1 - battle.config.player_team, "You ordered a retreat")

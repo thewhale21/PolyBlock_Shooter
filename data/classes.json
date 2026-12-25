@@ -1,0 +1,16 @@
+{
+  "classes": [
+    {"id": "assault", "name": "Assault", "about": "Leads the attack. Extra grenades and half as much ammunition again.", "launcher": false, "frags": 4,
+     "guns": [["ar", 1], ["lmg", 2], ["br", 4], ["hmg", 7]], "gear": [["ammo", 1], ["mines", 5]]},
+    {"id": "medic", "name": "Medic", "about": "Gets fallen friends back on their feet: stand over them and press the vehicle key.", "launcher": false, "frags": 3,
+     "guns": [["smg", 1], ["shotgun", 2], ["carbine", 4], ["pdw", 7]], "gear": [["medic", 1], ["ammo", 5]]},
+    {"id": "engineer", "name": "Engineer", "about": "Always carries the rocket launcher. Repairs mend half a vehicle at a time.", "launcher": true, "frags": 3,
+     "guns": [["carbine", 1], ["shotgun", 2], ["smg", 4], ["autoshotgun", 7]], "gear": [["repair", 1], ["mines", 3]]},
+    {"id": "recon", "name": "Recon", "about": "Finds the enemy. Everyone you spot stays marked for longer.", "launcher": false, "frags": 3,
+     "guns": [["sniper", 1], ["dmr", 3], ["carbine", 5], ["bigsniper", 8]], "gear": [["sensor", 1], ["beacon", 4]]}
+  ],
+  "sidearms": [["pistol", 1], ["autopistol", 3], ["revolver", 6]],
+  "sights": [["", "Standard sight", 1], ["scope", "4x scope", 3]],
+  "extras": [["", "No attachment", 1], ["grip", "Foregrip: less recoil", 2], ["mag", "Long magazine: slower reload", 4], ["long", "Long barrel: more reach", 5], ["quiet", "Suppressor: harder to hear", 6]],
+  "camos": [["", "Factory finish", 1], ["woodland", "Woodland", 2], ["sand", "Dry grass", 3], ["snow", "Snowfield", 5], ["night", "Midnight", 7], ["ember", "Ember", 9], ["gold", "Gold", 10]]
+}

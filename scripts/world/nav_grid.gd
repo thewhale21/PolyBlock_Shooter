@@ -37,6 +37,10 @@ func block_rect(cx: float, cz: float, sx: float, sz: float) -> void:
 			astar.set_point_solid(Vector2i(x, y), true)
 
 
+func set_solid(cell: Vector2i, solid: bool) -> void:
+	astar.set_point_solid(cell, solid)
+
+
 func set_cost(cell: Vector2i, cost: float) -> void:
 	astar.set_point_weight_scale(cell, cost)
 
@@ -48,11 +52,11 @@ func is_blocked(x: float, z: float) -> bool:
 
 
 ## Closest walkable position to (x, z), searching outwards in square rings.
-func nearest_free(x: float, z: float) -> Vector2:
+func nearest_free(x: float, z: float, rings: int = 13) -> Vector2:
 	if not is_blocked(x, z):
 		return Vector2(x, z)
 	var c: Vector2i = cell_of(x, z)
-	for ring in range(1, 14):
+	for ring in range(1, rings + 1):
 		var best: Vector2 = Vector2.ZERO
 		var best_d: float = 1.0e9
 		for dx in range(-ring, ring + 1):
@@ -107,9 +111,9 @@ func seal_pockets(from: Vector3) -> void:
 
 
 ## Raw cell-by-cell path in world x/z coordinates; empty if unreachable. Walkers straighten it with `advance`.
-func find_path(from: Vector3, to: Vector3) -> PackedVector2Array:
-	var a: Vector2 = nearest_free(from.x, from.z)
-	var b: Vector2 = nearest_free(to.x, to.z)
+func find_path(from: Vector3, to: Vector3, rings: int = 13) -> PackedVector2Array:
+	var a: Vector2 = nearest_free(from.x, from.z, rings)
+	var b: Vector2 = nearest_free(to.x, to.z, rings)
 	var out: PackedVector2Array = astar.get_point_path(cell_of(a.x, a.y), cell_of(b.x, b.y))
 	if out.size() > 0:
 		out[out.size() - 1] = b

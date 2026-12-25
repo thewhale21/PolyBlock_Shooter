@@ -7,35 +7,91 @@ A single-player sandbox military FPS: you are one soldier in an AI-driven war. B
 1. Install Godot once. In PowerShell: `winget install --id GodotEngine.GodotEngine -e`
 2. Double-click `PLAY.bat`.
 
-`CHECK.bat` runs a headless AI battle and prints a pass/fail report. Everything is logged in `logs\`.
+`CHECK.bat` tests every map, mode and vehicle and prints a pass/fail report. It then opens a window for about a
+minute and saves pictures of every map to `logs\shots`, with frame rates in `logs\photos.txt`. Everything is logged in `logs\`.
 To edit, open `project.godot` in Godot.
 
-## Controls
+## What is in it
+
+- **Maps:** Harrow Valley, Saltpan Airfield, Cinder Coast, Frost Pass, Ironworks, Larkspur Delta, Thornwood, Karst Citadel
+- **Modes:** Conquest, Breakthrough, Hold the Line, Team Deathmatch, Point Defence, Assault, Sandbox
+- **Training:** sixteen short lessons on a quiet practice ground, from the main menu
+- **Campaign:** five fronts of twelve territories. Win battles to take ground, spend what you earn on vehicles, reserves and lasting upgrades, and break each front's headquarters to reach the next. Losing a base costs you that front, never the whole war
+- **Classes:** assault, medic, engineer and recon, each with weapons, sights, attachments and paint to unlock
+- **Map editor:** lay out your own battlefield from the main menu, then save and play it
+- **Vehicles:** scout car, truck, carrier, tank, flak gun, gunship, transport helicopter, fighter, strike plane, landing boat, patrol boat
+- **Your squad:** six soldiers who follow you, ride with you and take orders
+- **Conditions:** day, dusk or night, with clear sky, overcast, fog, rain, storm or snow. The AI sees less in the dark and in bad weather
+- **Destruction:** walls, crates, sandbags and trees break, and buildings collapse when enough walls are gone. Shells punch holes in walls, bombs leave craters, and six bridges, at Frost Pass and Larkspur Delta, can be brought down
+
+**Vehicles:** pick one on the deploy screen to start in its driving seat, or walk up to one and press E. If your side is
+using it, you take over from the AI driver wherever it is.
+
+**Command wheel:** attack, hold, follow or fight freely, plus mortars, smoke, ammunition and a medic.
+
+**Buildings:** the larger houses, flats, factories and bunkers have stairs. The AI uses them as well.
+
+**Breakthrough:** the attackers must take each pair of objectives before the next pair opens. Hold the Line is the same
+battle with you defending. A side close to losing gets one last push, with heavy bombers and extra armour.
+
+**Medics:** a fallen soldier can be revived for a short while. AI medics come for you too, so wait rather than redeploy
+if the screen says one is coming. Playing as a medic, press E beside a fallen friend.
+
+**After you die:** a camera shows who got you. Then deploy at a base, an objective, a vehicle, a squad mate or your own beacon.
+
+**Settings:** press Esc in a battle, or use the Settings and Controls tabs in the main menu. Every key can be changed.
+
+In Sandbox, press Esc on foot to place any vehicle in front of you.
+
+## On foot
 
 | Key | Action |
 |---|---|
 | W A S D, Shift, Space | Move, sprint, jump |
-| Ctrl or C | Crouch |
+| Ctrl or C | Crouch. While sprinting, slide |
+| Z | Lie down or get up |
+| Space, facing something | Vault, climb on, or go through a window |
+| Alt with A or D | Lean around a corner |
 | Mouse, left / right button | Look, fire / aim |
-| R, G | Reload, throw grenade |
-| 1 2 3 or wheel | Primary, pistol, rocket launcher |
-| E | Enter or leave a vehicle |
-| X | Change seat (trades places with AI crew) |
-| Tab | Scores |
-| K | Give up and redeploy |
-| Esc | Pause |
-| F3 | Performance figures |
+| R, G, V | Reload, throw grenade, melee |
+| F | Use your gear, which depends on your class: medic or ammo bag, mines, repair kit, motion sensor or beacon |
+| Q, tapped | Spot enemies near the crosshair, for your whole side |
+| Q, held | Command wheel: move the mouse to choose, let go to give the order |
+| M, L | Full map, lamp |
+| 1 2 3 or wheel | Primary, pistol, rocket launcher if carried |
+| E, X | Enter or leave a vehicle, change seat |
+| Tab, K, Esc, F3 | Scores, redeploy, pause, performance |
 
-In a vehicle, W A S D drives, the mouse aims the gun, and right mouse opens the gun sight. A driver with no
-gunner also fires the main gun. Vehicles repair and rearm when stopped at your base or on an objective your side holds.
+A game controller works as well: plug it in and press any button on it. The Controls tab lists what each button does.
 
-Ammunition refills on objectives your side holds securely, and at your base.
+## If it runs slowly
+
+Main menu, Settings, **Find the best settings for this PC** tries each preset and keeps the best that runs smoothly. The game also
+lowers the drawing resolution by itself in heavy scenes to hold the frame rate you choose. On graphics built into the
+processor, also try **Lighter renderer** on the same page, then restart. `CHECK.bat` times both renderers and saves the
+results in `logs\bench.txt`.
+
+## Voices, pictures and sharing
+
+`VOICES.bat` makes the radio messages with a Windows voice, once. To use your own, record over the files in `sounds\voice`.
+
+`EXPORT.bat` builds a version for people without Godot, in `export\PolyBlock Shooter`. The first time, it downloads about 1 GB
+of Godot's export files.
+
+Photo mode is on the pause menu. Pictures go to the `photos` folder. The radio can be switched off in Settings.
+
+## In vehicles
+
+| Vehicle | Controls |
+|---|---|
+| Ground and boats | W A S D drives, mouse aims, right mouse is the gun sight |
+| Helicopters | W A S D moves, Space climbs, C descends, mouse turns |
+| Planes | W and S set the throttle, mouse steers, left mouse fires guns, G fires rockets or drops bombs |
+
+To take off, hold W and look up once you pass 100 km/h. E in the air bails out, and a parachute opens by itself.
+Vehicles repair and rearm when stopped at your base or on an objective your side holds. So does your own ammunition.
 
 ## Change it without code
 
-- `data/weapons.json`: every weapon, plus which weapon each AI role carries
-- `data/vehicles.json`: speed, armour, seats and guns of every vehicle
-- `data/factions.json`: names and colours
-- `data/maps/harrow_valley.json`: objectives, hills, roads, forests, buildings, vehicle spawns
-
-More in `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
+See `docs/MODDING.md` for maps, weapons, vehicles, armies and saved setups. The code is described in
+`docs/ARCHITECTURE.md`, and what is left to do in `docs/ROADMAP.md`.

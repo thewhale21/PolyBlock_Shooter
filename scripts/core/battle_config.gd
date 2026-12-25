@@ -1,6 +1,7 @@
 class_name BattleConfig
 extends RefCounted
 ## Everything a player can configure about a battle. Pure data; read by every system, written only by menus.
+## Saved as JSON by Scenarios.
 
 const DIFFICULTY: Array = [
 	{"name": "Recruit", "aim_error": 0.034, "reaction": 0.9, "view": 80.0, "player_damage": 0.4},
@@ -8,19 +9,102 @@ const DIFFICULTY: Array = [
 	{"name": "Veteran", "aim_error": 0.014, "reaction": 0.3, "view": 120.0, "player_damage": 0.85},
 ]
 
+const HOURS: Array = [{"name": "Day", "sight": 1.0}, {"name": "Dusk", "sight": 0.88}, {"name": "Night", "sight": 0.58}]
+const WEATHERS: Array = [
+	{"name": "Clear", "sight": 1.0}, {"name": "Overcast", "sight": 1.0}, {"name": "Fog", "sight": 0.5},
+	{"name": "Rain", "sight": 0.82}, {"name": "Storm", "sight": 0.7}, {"name": "Snow", "sight": 0.75},
+]
+
+var mode: String = "conquest"
 var map_path: String = "res://data/maps/harrow_valley.json"
-var soldiers_per_side: int = 48
+## Soldiers on each side; the two can differ.
+var soldiers: Array = [48, 48]
 var squad_size: int = 6
 var difficulty: int = 1
-## Which vehicle types appear, by id in data/vehicles.json.
-var vehicles: Dictionary = {"car": true, "truck": true, "apc": true, "tank": true}
 var tickets: int = 400
 var time_limit: float = 1200.0
 var respawn_delay: float = 8.0
+## How many of the map's objectives are used, in the order the map lists them.
+var objectives: int = 5
+## Which factions fight, as indexes into the faction list.
+var factions: Array = [0, 1]
+## Vehicle types that appear, by id. Anything missing is switched on.
+var vehicles: Dictionary = {}
+## Weapons AI soldiers may carry, by id. Anything missing is allowed.
+var ai_weapons: Dictionary = {}
+## The campaign gives each side its own list of vehicles and its own share of tickets. Empty means no difference.
+var fleets: Array = []
+var ticket_share: Array = [1.0, 1.0]
+## How fast objectives change hands. The campaign slows it down for longer battles.
+var capture_pace: float = 1.0
+## Seconds after a sector falls before the next one can be attacked, for the defenders to fall back and dig in.
+var regroup: float = 0.0
+## Things won in the campaign that help the player's side: "mortars", "workshops", "scouts".
+var perks: Array = []
+## A side whose soldiers stand still, for training. -1 for neither.
+var dormant: int = -1
+## Time of day and weather, as indexes into the lists above.
+var hour: int = 0
+var weather: int = 0
 var player_team: int = 0
 var with_player: bool = true
+var invincible: bool = false
 var rng_seed: int = 0
 
 
 func level() -> Dictionary:
 	return DIFFICULTY[difficulty]
+
+
+## How far the AI can see compared with a clear day.
+func sight() -> float:
+	return float(HOURS[hour]["sight"]) * float(WEATHERS[weather]["sight"])
+
+
+func has_vehicle(id: String) -> bool:
+	return bool(vehicles.get(id, true))
+
+
+func allows_vehicle(id: String, team: int) -> bool:
+	return has_vehicle(id) and (fleets.is_empty() or fleets[team].has(id))
+
+
+func allows_weapon(id: String) -> bool:
+	return bool(ai_weapons.get(id, true))
+
+
+func to_dict() -> Dictionary:
+	return {
+		"mode": mode, "map": map_path, "soldiers": soldiers, "difficulty": difficulty, "tickets": tickets,
+		"time_limit": time_limit, "respawn_delay": respawn_delay, "objectives": objectives, "factions": factions,
+		"vehicles": vehicles, "ai_weapons": ai_weapons, "player_team": player_team, "hour": hour, "weather": weather, "invincible": invincible,
+	}
+
+
+## Reads a saved setup. Every value is range-checked, because people edit these files by hand.
+static func from_dict(d: Dictionary) -> BattleConfig:
+	var c: BattleConfig = BattleConfig.new()
+	c.mode = str(d.get("mode", c.mode))
+	c.map_path = str(d.get("map", c.map_path))
+	var sides: Variant = d.get("soldiers", c.soldiers)
+	if sides is Array and sides.size() == 2:
+		c.soldiers = [clampi(int(sides[0]), 1, 200), clampi(int(sides[1]), 1, 200)]
+	c.difficulty = clampi(int(d.get("difficulty", c.difficulty)), 0, DIFFICULTY.size() - 1)
+	c.tickets = clampi(int(d.get("tickets", c.tickets)), 10, 9999)
+	c.time_limit = clampf(float(d.get("time_limit", c.time_limit)), 60.0, 36000.0)
+	c.respawn_delay = clampf(float(d.get("respawn_delay", c.respawn_delay)), 0.0, 60.0)
+	c.objectives = clampi(int(d.get("objectives", c.objectives)), 1, 26)
+	var pair: Variant = d.get("factions", c.factions)
+	if pair is Array and pair.size() == 2:
+		c.factions = [maxi(0, int(pair[0])), maxi(0, int(pair[1]))]
+	var picked: Variant = d.get("vehicles", {})
+	if picked is Dictionary:
+		c.vehicles = picked
+	var guns: Variant = d.get("ai_weapons", {})
+	if guns is Dictionary:
+		c.ai_weapons = guns
+	c.player_team = clampi(int(d.get("player_team", 0)), 0, 1)
+	c.hour = clampi(int(d.get("hour", 0)), 0, HOURS.size() - 1)
+	c.weather = clampi(int(d.get("weather", 0)), 0, WEATHERS.size() - 1)
+	c.invincible = bool(d.get("invincible", false))
+	return c

@@ -1,0 +1,6 @@
+{
+  "vehicles": [
+    {"id": "car", "speed": 24, "health": 420},
+    {"id": "light_tank", "like": "tank", "name": "Stoat light tank", "health": 700, "armour": 12, "speed": 15, "accel": 7, "shape": "tank"}
+  ]
+}

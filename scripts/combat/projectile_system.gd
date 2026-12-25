@@ -3,6 +3,10 @@ extends RefCounted
 ## Moves every projectile, tests world and soldier hits, and applies damage, suppression and blast.
 
 signal impact(position: Vector3, normal: Vector3, hit_soldier: bool)
+## A round hit something loose, such as a fuel drum.
+signal struck(collider: Object, position: Vector3, impulse: Vector3, pierce: float, shooter: Soldier)
+## An enemy round passed close to the player.
+signal passed(position: Vector3)
 signal exploded(position: Vector3, radius: float)
 
 const BODY_RADIUS: float = 0.34
@@ -19,16 +23,16 @@ func _init(owner_battle: Battle) -> void:
 	battle = owner_battle
 
 
-func launch(shooter: Soldier, def: WeaponDef, from: Vector3, dir: Vector3, spread: float) -> void:
+func launch(shooter: Soldier, def: WeaponDef, from: Vector3, dir: Vector3, spread: float, carry: Vector3 = Vector3.ZERO) -> void:
 	for i in range(def.pellets):
 		var p: Projectile = Projectile.new()
 		var d: Vector3 = scatter(dir, spread)
 		p.pos = from
 		p.prev = from
 		p.origin = from
-		p.vel = d * def.velocity
+		p.vel = d * def.velocity + carry
 		p.gravity = def.gravity
-		p.life = 6.0 if def.blast > 0.0 else 1.6
+		p.life = 9.0 if def.blast > 0.0 else 1.6
 		p.shooter = shooter
 		p.def = def
 		p.blast = def.blast
@@ -38,7 +42,7 @@ func launch(shooter: Soldier, def: WeaponDef, from: Vector3, dir: Vector3, sprea
 		live.append(p)
 
 
-func throw_grenade(shooter: Soldier, from: Vector3, velocity: Vector3) -> void:
+func throw_grenade(shooter: Soldier, from: Vector3, velocity: Vector3, smoke: bool = false) -> void:
 	var p: Projectile = Projectile.new()
 	p.pos = from
 	p.prev = from
@@ -51,7 +55,11 @@ func throw_grenade(shooter: Soldier, from: Vector3, velocity: Vector3) -> void:
 	p.damage = GRENADE_DAMAGE
 	p.pierce = GRENADE_PIERCE
 	p.bounces = true
+	p.smoke = smoke
+	if smoke:
+		p.life = 1.9
 	p.label = "Grenade"
+	shooter.last_thrown = battle.now
 	live.append(p)
 
 
@@ -83,7 +91,9 @@ func _step(p: Projectile, dt: float) -> bool:
 	p.age += dt
 	p.life -= dt
 	if p.life <= 0.0:
-		if p.blast > 0.0:
+		if p.smoke:
+			battle.gadgets.start_smoke(p.pos)
+		elif p.blast > 0.0:
 			explode(p.pos, p.blast, p.damage, p.shooter, p.label, p.pierce)
 		return true
 	p.vel -= Vector3(0.0, p.gravity * dt, 0.0)
@@ -102,19 +112,24 @@ func _step(p: Projectile, dt: float) -> bool:
 	var stop: Vector3 = to
 	if not hit.is_empty():
 		stop = hit["position"]
-	var struck: Vehicle = _test_vehicles(p, from, stop)
-	if struck != null:
-		stop = from.lerp(stop, struck.hit_fraction(from, stop, 0.0))
+	var hull: Vehicle = _test_vehicles(p, from, stop)
+	if hull != null:
+		stop = from.lerp(stop, maxf(0.0, hull.hit_fraction(from, stop, 0.0)))
 	var victim: Soldier = _test_soldiers(p, from, stop)
 	if victim != null:
 		p.pos = victim.chest()
+		if victim.team == p.shooter.team and victim != p.shooter:
+			# Your own side stops the round and comes to no harm.
+			if p.blast <= 0.0:
+				impact.emit(victim.chest() - p.vel.normalized() * 0.3, -p.vel.normalized(), false)
 		if p.blast > 0.0:
 			explode(p.pos, p.blast, p.damage, p.shooter, p.label, p.pierce)
 		return true
 	p.pos = stop
-	if struck != null:
+	if hull != null:
 		impact.emit(stop, -p.vel.normalized(), false)
-		battle.vehicles.hurt(struck, p.pierce, p.shooter, p.label, p.vel.normalized())
+		if hull.team != p.shooter.team:
+			battle.vehicles.hurt(hull, p.pierce, p.shooter, p.label, p.vel.normalized())
 		if p.blast > 0.0:
 			explode(stop, p.blast, p.damage, p.shooter, p.label, 0.0)
 		return true
@@ -123,20 +138,26 @@ func _step(p: Projectile, dt: float) -> bool:
 			explode(stop + hit["normal"] * 0.2, p.blast, p.damage, p.shooter, p.label, p.pierce)
 		else:
 			impact.emit(stop, hit["normal"], false)
+			if p.pierce > 20.0:
+				battle.destruction.strike(stop, p.pierce)
+		if hit.has("collider") and hit["collider"] != null:
+			struck.emit(hit["collider"], stop, p.vel.normalized() * minf(40.0, 4.0 + p.damage * 0.25), p.pierce, p.shooter)
 		return true
 	return false
 
 
-## Nearest enemy or empty hull in the way. Friendly vehicles never stop a round, as with friendly soldiers.
+## Nearest hull in the way. A friendly one stops the round but takes no harm.
 func _test_vehicles(p: Projectile, from: Vector3, to: Vector3) -> Vehicle:
 	var best: Vehicle = null
 	var best_t: float = 2.0
 	for v in battle.vehicles.all:
 		if not v.alive or v == p.shooter.vehicle or absf(v.pos.x - from.x) > 25.0 or absf(v.pos.z - from.z) > 25.0:
 			continue
-		if v.team == p.shooter.team:
+		var friendly: bool = v.team == p.shooter.team
+		var t: float = v.hit_fraction(from, to, 2.6 if p.def != null and p.def.airburst and v.airborne() and not friendly else 0.0)
+		# Rounds that start inside a friendly hull, such as from its own crew, pass out of it.
+		if friendly and (t <= 0.0 or p.age < 0.04):
 			continue
-		var t: float = v.hit_fraction(from, to, 0.0)
 		if t >= 0.0 and t < best_t:
 			best_t = t
 			best = v
@@ -148,9 +169,15 @@ func _test_soldiers(p: Projectile, from: Vector3, to: Vector3) -> Soldier:
 	var best_d: float = 1.0e9
 	var best_point: Vector3 = Vector3.ZERO
 	for s: Soldier in battle.soldiers.near_segment(from, to, NEAR_MISS):
-		if not s.alive or s.team == p.shooter.team:
+		if not s.alive:
 			continue
-		var pair: PackedVector3Array = Geometry3D.get_closest_points_between_segments(from, to, s.pos + Vector3(0.0, 0.25, 0.0), s.pos + Vector3(0.0, s.height() - 0.15, 0.0))
+		if s.team == p.shooter.team:
+			if s == p.shooter or s.sheltered or (s.vehicle != null and s.vehicle == p.shooter.vehicle):
+				continue
+			# Shoulder to shoulder, or a crew's own escort: rounds clear friends right beside the muzzle.
+			if from.distance_squared_to(p.origin) < 0.01 and _gap_to(p.origin, p.origin, s) < (3.5 if p.shooter.vehicle != null else 0.8):
+				continue
+		var pair: PackedVector3Array = Geometry3D.get_closest_points_between_segments(from, to, s.pos + Vector3(0.0, 0.25, 0.0), s.pos + s.lean + Vector3(0.0, maxf(0.30, s.height() - 0.15), 0.0))
 		var gap: float = pair[0].distance_to(pair[1])
 		if gap < BODY_RADIUS:
 			var d: float = from.distance_squared_to(pair[0])
@@ -158,11 +185,13 @@ func _test_soldiers(p: Projectile, from: Vector3, to: Vector3) -> Soldier:
 				best_d = d
 				best = s
 				best_point = pair[0]
-		elif gap < NEAR_MISS:
+		elif gap < NEAR_MISS and s.team != p.shooter.team:
 			battle.soldiers.suppress(s, 0.09, p.origin)
+			if s.is_player and p.blast <= 0.0:
+				passed.emit(pair[0])
 	if best == null:
 		return null
-	if p.blast <= 0.0:
+	if p.blast <= 0.0 and best.team != p.shooter.team:
 		var head: bool = best_point.y > best.pos.y + best.height() - 0.32
 		var amount: float = p.def.damage_at(p.origin.distance_to(best_point))
 		if head:
@@ -170,6 +199,21 @@ func _test_soldiers(p: Projectile, from: Vector3, to: Vector3) -> Soldier:
 		impact.emit(best_point, -p.vel.normalized(), true)
 		battle.soldiers.hurt(best, amount, p.shooter, p.vel.normalized() * 3.0, p.label, head)
 	return best
+
+
+func _gap_to(from: Vector3, to: Vector3, s: Soldier) -> float:
+	var pair: PackedVector3Array = Geometry3D.get_closest_points_between_segments(from, to, s.pos + Vector3(0.0, 0.25, 0.0), s.pos + s.lean + Vector3(0.0, maxf(0.30, s.height() - 0.15), 0.0))
+	return pair[0].distance_to(pair[1])
+
+
+## The first friend found between a muzzle and its target, or null.
+func friend_in_line(shooter: Soldier, from: Vector3, to: Vector3, margin: float, near: float = 0.8) -> Soldier:
+	for s: Soldier in battle.soldiers.near_segment(from, to, 1.0):
+		if not s.alive or s.team != shooter.team or s == shooter or s.sheltered or (s.vehicle != null and s.vehicle == shooter.vehicle):
+			continue
+		if _gap_to(from, to, s) < BODY_RADIUS + margin and _gap_to(from, from, s) >= near:
+			return s
+	return null
 
 
 func explode(where: Vector3, radius: float, damage: float, shooter: Soldier, label: String, pierce: float) -> void:
@@ -186,8 +230,11 @@ func explode(where: Vector3, radius: float, damage: float, shooter: Soldier, lab
 		var falloff: float = 1.0 - d / radius
 		var shove: Vector3 = (offset.normalized() + Vector3(0.0, 0.8, 0.0)) * (4.0 + 8.0 * falloff)
 		battle.soldiers.hurt(s, damage * minf(1.0, falloff * 1.5), shooter, shove, label, false)
+		if radius > 4.0:
+			battle.soldiers.knock(s, shove)
 	if pierce <= 0.0:
 		return
+	battle.destruction.blast(where, radius * 0.75, pierce)
 	for v in battle.vehicles.all:
 		if not v.alive or v.team == shooter.team:
 			continue
