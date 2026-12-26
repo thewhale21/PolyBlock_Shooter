@@ -15,7 +15,7 @@ To edit, open `project.godot` in Godot.
 
 - **Maps:** Harrow Valley, Saltpan Airfield, Cinder Coast, Frost Pass, Ironworks, Larkspur Delta, Thornwood, Karst Citadel
 - **Modes:** Conquest, Breakthrough, Hold the Line, Team Deathmatch, Point Defence, Assault, Sandbox
-- **Training:** sixteen short lessons on a quiet practice ground, from the main menu
+- **Training:** seventeen short lessons on a quiet practice ground, from the main menu
 - **Campaign:** five fronts of twelve territories. Win battles to take ground, spend what you earn on vehicles, reserves and lasting upgrades, and break each front's headquarters to reach the next. Losing a base costs you that front, never the whole war
 - **Classes:** assault, medic, engineer and recon, each with weapons, sights, attachments and paint to unlock
 - **Map editor:** lay out your own battlefield from the main menu, then save and play it
@@ -35,7 +35,7 @@ using it, you take over from the AI driver wherever it is.
 battle with you defending. A side close to losing gets one last push, with heavy bombers and extra armour.
 
 **Medics:** a fallen soldier can be revived for a short while. AI medics come for you too, so wait rather than redeploy
-if the screen says one is coming. Playing as a medic, press E beside a fallen friend.
+if the screen says one is coming. Playing as a medic, press E beside a fallen friend. F throws a medic bag that heals everyone near it, you included.
 
 **After you die:** a camera shows who got you. Then deploy at a base, an objective, a vehicle, a squad mate or your own beacon.
 
@@ -54,8 +54,9 @@ In Sandbox, press Esc on foot to place any vehicle in front of you.
 | Alt with A or D | Lean around a corner |
 | Mouse, left / right button | Look, fire / aim |
 | R, G, V | Reload, throw grenade, melee |
-| F | Use your gear, which depends on your class: medic or ammo bag, mines, repair kit, motion sensor or beacon |
+| F | Use your gear, which depends on your class: throw a medic or ammo bag, or use mines, repair kit, motion sensor or beacon |
 | Q, tapped | Spot enemies near the crosshair, for your whole side |
+| Q, tapped on an objective | Send your squad to attack it, or to hold it if it is yours |
 | Q, held | Command wheel: move the mouse to choose, let go to give the order |
 | M, L | Full map, lamp |
 | 1 2 3 or wheel | Primary, pistol, rocket launcher if carried |
@@ -63,6 +64,8 @@ In Sandbox, press Esc on foot to place any vehicle in front of you.
 | Tab, K, Esc, F3 | Scores, redeploy, pause, performance |
 
 A game controller works as well: plug it in and press any button on it. The Controls tab lists what each button does.
+
+If you ever get wedged somewhere, pause and choose **I'm stuck**: it puts you on open ground a few steps away. It works once every 15 seconds.
 
 ## If it runs slowly
 

@@ -160,6 +160,8 @@ func _draw() -> void:
 				_draw_status()
 				if player.chute or player.swimming:
 					_text(Vector2(0.0, size.y * 0.70), "Parachute open" if player.chute else "Swimming", 16, PAPER, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+				if player.near_edge() and not player.rides_open():
+					_text(Vector2(0.0, size.y * 0.30), "Edge of the battlefield", 18, Color(1.0, 0.75, 0.35), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 				if player.rides_open():
 					_text(Vector2(0.0, size.y * 0.70), _leave_help(), 14, Color(PAPER, 0.8), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 				elif player.nearby != null:
@@ -324,6 +326,8 @@ func _draw_vehicle() -> void:
 	draw_rect(Rect2(right - 270.0, bottom - 122.0, 270.0, 122.0), INK)
 	_text(Vector2(right - 258.0, bottom - 96.0), v.def.title, 16, PAPER)
 	_text(Vector2(right - 258.0, bottom - 76.0), ("%s   %d km/h" % [v.def.seat_roles[player.soldier.seat], int(absf(v.speed) * 3.6)]) + ("   %d m" % int(v.pos.y - battle.map.height_at(v.pos.x, v.pos.z)) if v.flies() else ""), 13, PAPER)
+	if v.airborne() and player.outside():
+		_text(Vector2(0.0, size.y * 0.30), "Outside the battlefield. Turn back before you bail out", 18, Color(1.0, 0.75, 0.35), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var share: float = clampf(v.health / v.def.health, 0.0, 1.0)
 	draw_rect(Rect2(right - 258.0, bottom - 66.0, 246.0, 9.0), Color(0.0, 0.0, 0.0, 0.5))
 	draw_rect(Rect2(right - 258.0, bottom - 66.0, 246.0 * share, 9.0), PAPER if share > 0.35 else Color(1.0, 0.42, 0.3))
@@ -427,6 +431,8 @@ func _draw_markers() -> void:
 	if camera == null or not player.is_active():
 		return
 	_draw_marks(camera)
+	var lead: Leadership = battle.leadership
+	var aimed: CapturePoint = player.aimed_point() if lead.squad != null and not player.wheel_open else null
 	for p in battle.rules.points:
 		if not battle.rules.mode.marks(p):
 			continue
@@ -435,7 +441,18 @@ func _draw_markers() -> void:
 			continue
 		var at: Vector2 = camera.unproject_position(where)
 		_draw_point_badge(at, p, 12.0)
+		if lead.squad != null and lead.squad.led and lead.order != Leadership.Order.FOLLOW and lead.squad.point == p:
+			# Where the squad has been sent.
+			draw_arc(at, 16.0, 0.0, TAU, 28, MATE, 2.5)
+		if p == aimed:
+			draw_arc(at, 20.0, 0.0, TAU, 28, Color(PAPER, 0.8), 1.5)
+			var offer: String = "squad: hold" if battle.rules.mode.is_friendly(p, player.soldier.team) else "squad: attack"
+			_text(at + Vector2(-80.0, -26.0), Controls.key("orders") + "   " + offer, 14, MATE, HORIZONTAL_ALIGNMENT_CENTER, 160.0)
 		_text(at + Vector2(-40.0, 27.0), "%d m" % int(camera.global_position.distance_to(p.pos)), 12, Color(PAPER, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 80.0)
+	for bag in battle.gadgets.bags:
+		var over_bag: Vector3 = bag["pos"] + Vector3(0.0, 0.9, 0.0)
+		if bag["landed"] and not camera.is_position_behind(over_bag) and camera.global_position.distance_to(over_bag) < 45.0:
+			_text(camera.unproject_position(over_bag) + Vector2(-50.0, 0.0), "%s  %d s" % ["Medic bag" if bag["kind"] == "medic" else "Ammo bag", int(bag["until"] - battle.now)], 12, MATE, HORIZONTAL_ALIGNMENT_CENTER, 100.0)
 	# Empty vehicles you could take.
 	if player.soldier.vehicle == null:
 		for v in battle.vehicles.all:
@@ -457,12 +474,12 @@ func _draw_markers() -> void:
 				draw_circle(dot, 4.0 if mine else 2.5, MATE if mine else Color(Factions.color(s.team), 0.85))
 				if dot.distance_to(size * 0.5) < 60.0:
 					_text(dot + Vector2(-90.0, -9.0), s.title(), 13, Color(PAPER, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 180.0)
-	var lead: Leadership = battle.leadership
 	if lead.order == Leadership.Order.ATTACK or lead.order == Leadership.Order.HOLD:
 		var flag: Vector3 = lead.anchor + Vector3(0.0, 2.0, 0.0)
 		if not camera.is_position_behind(flag):
 			var at: Vector2 = camera.unproject_position(flag)
-			draw_colored_polygon(PackedVector2Array([at, at + Vector2(-7.0, -12.0), at + Vector2(7.0, -12.0)]), MATE)
+			if _on_screen(at):
+				draw_colored_polygon(PackedVector2Array([at, at + Vector2(-7.0, -12.0), at + Vector2(7.0, -12.0)]), MATE)
 			_text(at + Vector2(-60.0, -17.0), "Attack" if lead.order == Leadership.Order.ATTACK else "Hold", 12, MATE, HORIZONTAL_ALIGNMENT_CENTER, 120.0)
 
 
@@ -642,6 +659,10 @@ func _draw_wheel() -> void:
 
 
 ## Marked enemies, for everyone on the player's side. They show through cover until the mark runs out.
+func _on_screen(at: Vector2) -> bool:
+	return at.x > -60.0 and at.y > -60.0 and at.x < size.x + 60.0 and at.y < size.y + 60.0
+
+
 func _draw_marks(camera: Camera3D) -> void:
 	var foe: Color = Color(1.0, 0.42, 0.20)
 	for s in battle.soldiers.all:
@@ -651,6 +672,8 @@ func _draw_marks(camera: Camera3D) -> void:
 		if camera.is_position_behind(head):
 			continue
 		var at: Vector2 = camera.unproject_position(head)
+		if not _on_screen(at):
+			continue
 		var gap: float = camera.global_position.distance_to(head)
 		var fade: float = clampf(s.marked_until - battle.now, 0.0, 1.0) * 0.95
 		var r: float = clampf(9.0 - gap * 0.02, 4.5, 8.0)
@@ -665,6 +688,8 @@ func _draw_marks(camera: Camera3D) -> void:
 		if camera.is_position_behind(top):
 			continue
 		var at: Vector2 = camera.unproject_position(top)
+		if not _on_screen(at):
+			continue
 		var fade: float = clampf(v.marked_until - battle.now, 0.0, 1.0) * 0.95
 		draw_colored_polygon(PackedVector2Array([at + Vector2(0.0, -18.0), at + Vector2(9.0, -9.0), at, at + Vector2(-9.0, -9.0)]), Color(foe, fade))
 		_text(at + Vector2(-90.0, -24.0), "%s  %d m" % [v.def.title, int(camera.global_position.distance_to(v.pos))], 12, Color(PAPER, fade), HORIZONTAL_ALIGNMENT_CENTER, 180.0)
@@ -686,7 +711,7 @@ func _draw_welcome() -> void:
 	_text(Vector2(0.0, y), goal, 20, Color(PAPER, fade), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if battle.rules.mode.shows_points():
 		_text(Vector2(0.0, y + 26.0), "Stand near a lettered marker to capture it.", 15, Color(PAPER, fade * 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_text(Vector2(0.0, y + 50.0), "%s spot, hold for orders     %s map     %s vehicles     %s melee     %s lamp" % [Controls.key("orders"), Controls.key("map"), Controls.key("use"), Controls.key("melee"), Controls.key("lamp")], 15, Color(PAPER, fade * 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_text(Vector2(0.0, y + 50.0), "%s spot, or send the squad to an objective     %s map     %s vehicles     %s melee     %s lamp" % [Controls.key("orders"), Controls.key("map"), Controls.key("use"), Controls.key("melee"), Controls.key("lamp")], 15, Color(PAPER, fade * 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
 ## Who got you: a card under the death camera, then one line above the deploy screen.

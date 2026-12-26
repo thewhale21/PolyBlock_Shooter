@@ -1,7 +1,7 @@
 shader_type spatial;
 // The ground: grass, dry grass, bare earth, rock and beach, blended by slope, height and a map of roads and worn areas.
 
-uniform sampler2D grain : filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform sampler2D ground_map : filter_linear, hint_default_black; // R roads and bare earth, G trampled or shaded
 uniform float map_size = 480.0;
 uniform float water_level = -1000.0;
@@ -20,7 +20,7 @@ float noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = p - i;
 	f = f * f * (3.0 - 2.0 * f);
-	return texture(grain, (i + f + 0.5) / 256.0).r;
+	return texture(noise_map, (i + f + 0.5) / 256.0).r;
 }
 
 void vertex() {

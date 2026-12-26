@@ -203,8 +203,16 @@ func leave(s: Soldier) -> void:
 	s.lean = Vector3.ZERO
 	s.next_think = battle.now
 	if v.airborne():
-		s.pos = v.pos - Vector3(0.0, 2.0, 0.0)
+		# Out of the door and down, but never through a roof or into the ground close below.
+		var under: Vector3 = v.pos - Vector3(0.0, 2.0, 0.0)
+		var hit: Dictionary = battle.raycast_world(v.pos + Vector3(0.0, 0.8, 0.0), under)
+		if not hit.is_empty():
+			under = hit["position"] + Vector3(0.0, 0.1, 0.0)
+		s.pos = Vector3(under.x, maxf(under.y, battle.map.height_at(under.x, under.z) + 0.1), under.z)
 		s.render_pos = s.pos
+		if not s.is_player:
+			s.airborne = true
+			s.fling = Vector3.ZERO
 
 
 ## Frees the seat without placing the soldier; used when somebody dies aboard.

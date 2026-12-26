@@ -3,7 +3,7 @@ render_mode cull_disabled, world_vertex_coords;
 // A patch of grass that follows the camera. Each tuft keeps its place in the world: as the camera moves, tufts that
 // fall off one side reappear on the other. Height and bare patches come from textures, so the CPU does nothing.
 
-uniform sampler2D grain : filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform sampler2D height_map : filter_nearest, hint_default_black;
 uniform sampler2D ground_map : filter_linear, hint_default_black;
 uniform float map_size = 480.0;
@@ -31,7 +31,7 @@ float noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = p - i;
 	f = f * f * (3.0 - 2.0 * f);
-	return textureLod(grain, (i + f + 0.5) / 256.0, 0.0).r;
+	return textureLod(noise_map, (i + f + 0.5) / 256.0, 0.0).r;
 }
 
 // Same triangle split as MapData.terrain_at.

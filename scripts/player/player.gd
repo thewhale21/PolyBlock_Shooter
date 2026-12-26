@@ -19,6 +19,9 @@ const VAULT_TIME: float = 0.5
 ## Highest ledge that can be climbed from standing.
 const VAULT_LIMIT: float = 1.6
 const LEAN_REACH: float = 0.42
+## How close to the edge of the map anybody on foot can get, and where the warning starts.
+const EDGE: float = 8.0
+const EDGE_WARNING: float = 14.0
 
 var battle: Battle
 var sound: Sound
@@ -46,6 +49,8 @@ var smoke_grenades: bool = false
 ## Class, guns and fittings from the deploy screen (see Progress.kit). Empty in the tests, which arm the player directly.
 var loadout: Dictionary = {}
 var slide_left: float = 0.0
+## A slide asked for while a bump had both feet off the ground still counts for a moment.
+var slide_wish: float = 0.0
 var vault_left: float = 0.0
 var vault_from: Vector3 = Vector3.ZERO
 var vault_top: Vector3 = Vector3.ZERO
@@ -71,6 +76,9 @@ var boarded_at: float = -100.0
 var chute: bool = false
 var swimming: bool = false
 var shake: float = 0.0
+## Counts the times the player had to be lifted out of the ground; read by the self-test.
+var rescues: int = 0
+var freed_at: float = -100.0
 ## Lets the self-test act as the player without a captured mouse.
 var scripted: bool = false
 
@@ -81,6 +89,7 @@ func setup(owner_battle: Battle, owner_sound: Sound) -> void:
 	soldier = battle.soldiers.player
 	battle.soldiers.player_flung.connect(_on_flung)
 	battle.projectiles.exploded.connect(_on_exploded)
+	battle.destruction.bridge_mended.connect(_on_bridge_mended)
 	collision_layer = 2
 	collision_mask = Battle.WORLD_LAYER | VehicleView.HULL_LAYER
 	floor_max_angle = deg_to_rad(55.0)
@@ -135,6 +144,7 @@ func deploy(where: Vector3, primary: String) -> void:
 
 func _stand_at(where: Vector3) -> void:
 	slide_left = 0.0
+	slide_wish = 0.0
 	vault_left = 0.0
 	lean = 0.0
 	eye_height = 1.0
@@ -280,14 +290,19 @@ func _physics_process(delta: float) -> void:
 	if (Input.is_action_just_pressed("crouch") or Input.is_action_just_pressed("crouch_alt")):
 		if soldier.prone:
 			soldier.prone = false
-		elif running and is_on_floor() and slide_left <= 0.0 and Vector2(velocity.x, velocity.z).length() > 6.0:
+		elif running or Input.is_action_pressed("sprint") and stick.y < -0.3:
+			slide_wish = 0.2
+	if slide_wish > 0.0:
+		slide_wish -= delta
+		if is_on_floor() and slide_left <= 0.0 and Vector2(velocity.x, velocity.z).length() > 4.5:
+			slide_wish = 0.0
 			slide_left = SLIDE_TIME
 			var way: Vector3 = Vector3(velocity.x, 0.0, velocity.z).normalized()
 			velocity = Vector3(way.x * SLIDE_SPEED, velocity.y, way.z * SLIDE_SPEED)
 			sound.play_ui("swing", 0.55, -8.0)
 	if slide_left > 0.0:
 		slide_left -= delta
-		if not is_on_floor() or Input.is_action_just_pressed("jump") or Vector2(velocity.x, velocity.z).length() < 3.0:
+		if not is_on_floor() and velocity.y < -4.0 or Input.is_action_just_pressed("jump") or Vector2(velocity.x, velocity.z).length() < 3.0:
 			slide_left = 0.0
 	if soldier.prone and (Input.is_action_pressed("sprint") and stick.y < -0.3 or swimming_depth() or not is_on_floor() and velocity.y < -3.0):
 		soldier.prone = false
@@ -357,8 +372,7 @@ func _physics_process(delta: float) -> void:
 		arms.land(fall_speed)
 	was_on_floor = is_on_floor()
 	_shove_props()
-	var limit: float = battle.map.half - 8.0
-	global_position = Vector3(clampf(global_position.x, -limit, limit), maxf(global_position.y, battle.map.terrain_at(global_position.x, global_position.z) - 0.5), clampf(global_position.z, -limit, limit))
+	_keep_in_world()
 
 	soldier.pos = global_position
 	soldier.vel = velocity
@@ -372,6 +386,63 @@ func _physics_process(delta: float) -> void:
 	_handle_resupply()
 
 
+## Nobody walks off the map or ends up under it. A bomb can raise the ground under the feet by half a metre, and the
+## ground only stops things from above, so anybody found below it is lifted back out.
+func _keep_in_world() -> void:
+	var limit: float = battle.map.half - EDGE
+	var p: Vector3 = global_position
+	if not p.is_finite():
+		p = battle.map.ground(prev_position.x, prev_position.z)
+		velocity = Vector3.ZERO
+	p = Vector3(clampf(p.x, -limit, limit), p.y, clampf(p.z, -limit, limit))
+	var ground: float = battle.map.terrain_at(p.x, p.z)
+	if p.y < ground - 0.12:
+		p = Vector3(p.x, ground + 0.03, p.z)
+		velocity = Vector3(velocity.x, maxf(velocity.y, 0.0), velocity.z)
+		rescues += 1
+	global_position = p
+
+
+## True within a few steps of the edge.
+func near_edge() -> bool:
+	var limit: float = battle.map.half - EDGE_WARNING
+	return absf(global_position.x) > limit or absf(global_position.z) > limit
+
+
+## From the pause menu, for anybody wedged somewhere: the nearest open ground a couple of steps away.
+func free_from_trap() -> bool:
+	if not is_active() or soldier.vehicle != null or battle.now - freed_at < 15.0:
+		return false
+	var limit: float = battle.map.half - EDGE_WARNING
+	for reach in [2.0, 3.0, 4.5, 6.0, 9.0, 13.0]:
+		for i in range(12):
+			var angle: float = float(i) * TAU / 12.0
+			var x: float = clampf(global_position.x + cos(angle) * reach, -limit, limit)
+			var z: float = clampf(global_position.z + sin(angle) * reach, -limit, limit)
+			if battle.map.nav.is_blocked(x, z) or battle.map.is_water(x, z):
+				continue
+			var spot: Vector3 = battle.map.ground(x, z)
+			if not battle.line_clear(spot + Vector3(0.0, 0.2, 0.0), spot + Vector3(0.0, 2.0, 0.0)):
+				continue
+			freed_at = battle.now
+			soldier.prone = false
+			soldier.crouching = false
+			_stand_at(spot)
+			soldier.pos = global_position
+			return true
+	return false
+
+
+## Anybody in the way of a bridge as it goes back up is put on top of it.
+func _on_bridge_mended(_group: int) -> void:
+	if not is_active() or soldier.vehicle != null:
+		return
+	var deck: float = battle.map.height_at(global_position.x, global_position.z)
+	if deck > battle.map.terrain_at(global_position.x, global_position.z) + 0.05 and global_position.y < deck and global_position.y > deck - 2.4:
+		global_position = Vector3(global_position.x, deck + 0.05, global_position.z)
+		prev_position = global_position
+
+
 func swimming_depth() -> bool:
 	return global_position.y < battle.map.water - 0.4
 
@@ -380,7 +451,9 @@ func _lie_down() -> void:
 	if soldier.vehicle != null or swimming or vault_left > 0.0:
 		return
 	if soldier.prone:
-		soldier.prone = false
+		# Not under something too low to crouch beneath.
+		if battle.line_clear(global_position + Vector3(0.0, 0.3, 0.0), global_position + Vector3(0.0, 1.2, 0.0)):
+			soldier.prone = false
 	elif is_on_floor():
 		soldier.prone = true
 		slide_left = 0.0
@@ -437,6 +510,8 @@ func _try_vault(reach: float, limit: float) -> bool:
 	# Nothing close below means a drop: go out at the height we came in, and fall.
 	var to: Vector3 = Vector3(land.x, ground["position"].y + 0.04 if not ground.is_empty() else base.y - 0.1, land.z)
 	if not battle.line_clear(to + Vector3(0.0, 0.1, 0.0), to + Vector3(0.0, 1.2, 0.0)):
+		return false
+	if maxf(absf(to.x), absf(to.z)) > battle.map.half - EDGE or to.y < battle.map.terrain_at(to.x, to.z) - 0.1:
 		return false
 	vault_from = base
 	vault_top = over + Vector3(0.0, 0.05, 0.0)
@@ -505,6 +580,10 @@ func _use_vehicle() -> void:
 		var bailing: bool = ride.airborne()
 		if absf(ride.speed) > 6.0 and not bailing:
 			return
+		if ride.airborne() and outside():
+			# There is nothing out there to land on.
+			sound.play_ui("click", 0.6, -4.0)
+			return
 		look_pitch = 0.0
 		battle.vehicles.leave(soldier)
 		global_position = soldier.pos + Vector3(0.0, 0.2, 0.0)
@@ -520,6 +599,12 @@ func _use_vehicle() -> void:
 			return
 		board(v, v.crew.find(null))
 	sound.play_ui("switch", 0.7, -5.0)
+
+
+## Flying beyond the ground that can be walked on.
+func outside() -> bool:
+	var limit: float = battle.map.half - EDGE
+	return absf(global_position.x) > limit or absf(global_position.z) > limit
 
 
 ## A medic beside a fallen friend brings them round.
@@ -708,7 +793,7 @@ func _handle_resupply() -> void:
 			soldier.gear_left = _gear_count()
 
 
-## A tap spots the enemy; letting go of the open wheel gives the order pointed at. The middle cancels.
+## A tap spots the enemy, and sends the squad to the objective being looked at; letting go of the open wheel gives the order pointed at. The middle cancels.
 func _release_wheel() -> void:
 	var was_open: bool = wheel_open
 	var held: bool = wheel_since >= 0.0
@@ -718,6 +803,7 @@ func _release_wheel() -> void:
 		return
 	if not was_open:
 		_spot()
+		_send_squad()
 		return
 	var pick: int = wheel_choice()
 	if pick < 0:
@@ -740,6 +826,38 @@ func _looked_at() -> Vector3:
 	var from: Vector3 = camera.global_position
 	var hit: Dictionary = battle.raycast_world(from + aim * 2.0, from + aim * 450.0)
 	return hit["position"] if not hit.is_empty() else from + aim * 120.0
+
+
+## The objective under the crosshair: its marker, its flag or the ground around them. Null when there is none.
+func aimed_point() -> CapturePoint:
+	var from: Vector3 = camera.global_position
+	var aim: Vector3 = -camera.global_basis.z
+	var best: CapturePoint = null
+	var least: float = 1.0
+	for p in battle.rules.points:
+		if not battle.rules.mode.marks(p):
+			continue
+		for up in [1.0, 4.0, 8.0, 11.0]:
+			var offset: Vector3 = p.pos + Vector3(0.0, up, 0.0) - from
+			var ahead: float = offset.dot(aim)
+			if ahead < 2.0:
+				continue
+			# As a share of what still counts: about three degrees, or four metres when that is more.
+			var off: float = (offset - aim * ahead).length() / maxf(4.0, ahead * 0.05)
+			if off < least:
+				least = off
+				best = p
+	return best
+
+
+## Attack the objective being looked at, or hold it if it is already ours.
+func _send_squad() -> void:
+	var p: CapturePoint = aimed_point()
+	if p == null or battle.leadership.squad == null:
+		return
+	var ours: bool = battle.rules.mode.is_friendly(p, soldier.team)
+	battle.leadership.give(Leadership.Order.HOLD if ours else Leadership.Order.ATTACK, p.pos)
+	sound.play_ui("radio", 1.0, -9.0)
 
 
 func _spot() -> void:

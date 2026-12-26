@@ -10,10 +10,10 @@ signal incoming(where: Vector3)
 ## What can be carried besides a rifle and pistol, in menu order.
 const GEAR: Array = [
 	{"id": "launcher", "name": "Rocket launcher", "about": "Shrike RL, key 3. Good against armour and buildings."},
-	{"id": "medic", "name": "Medic bag", "about": "F heals you and friends within 6 m. Three uses."},
+	{"id": "medic", "name": "Medic bag", "about": "F throws a bag that heals everyone within 6 m of it for half a minute. Three carried."},
 	{"id": "mines", "name": "Vehicle mines", "about": "F lays a mine that enemy vehicles set off. Three carried."},
 	{"id": "repair", "name": "Repair kit", "about": "F mends the nearest friendly vehicle by a third. Three uses."},
-	{"id": "ammo", "name": "Ammo bag", "about": "F refills ammunition for you and friends within 6 m. Three uses."},
+	{"id": "ammo", "name": "Ammo bag", "about": "F throws a bag that refills ammunition within 6 m of it for half a minute. Three carried."},
 	{"id": "sensor", "name": "Motion sensor", "about": "F plants a sensor that marks enemies within 30 m for 45 seconds. Three carried."},
 	{"id": "beacon", "name": "Spawn beacon", "about": "F plants a radio you can deploy at, until an enemy finds it."},
 ]
@@ -21,6 +21,8 @@ const SMOKE_LIFE: float = 17.0
 const SMOKE_RADIUS: float = 6.0
 const MAX_MINES: int = 6
 const MEND_RADIUS: float = 6.0
+const BAG_LIFE: float = 30.0
+const MAX_BAGS: int = 6
 const SENSOR_LIFE: float = 45.0
 const SENSOR_RADIUS: float = 30.0
 const STRIKE_WAIT: float = 150.0
@@ -36,6 +38,8 @@ var next_strike: float = 45.0
 var sensors: Array = []
 ## Where the player can come back, or null.
 var beacon: Variant = null
+## Medic and ammo bags thrown on the ground: kind, pos, vel, landed, until, next, by, thanked.
+var bags: Array = []
 var _next_beacon: float = 0.0
 
 
@@ -79,6 +83,7 @@ func tick(dt: float) -> void:
 			s.mending -= dose
 			s.health = minf(100.0, s.health + dose)
 	_run_strikes()
+	_run_bags(dt)
 	var i: int = mines.size() - 1
 	while i >= 0:
 		var m: Dictionary = mines[i]
@@ -86,6 +91,78 @@ func tick(dt: float) -> void:
 			mines.remove_at(i)
 			battle.projectiles.explode(m["pos"] + Vector3(0.0, 0.3, 0.0), 5.0, 130.0, m["owner"], "Vehicle mine", 520.0)
 		i -= 1
+
+
+func _throw_bag(s: Soldier) -> void:
+	var from: Vector3 = s.eye()
+	var ahead: Vector3 = s.facing()
+	bags.append({"kind": s.gear, "pos": from, "vel": ahead * 6.0 + Vector3(0.0, 2.2, 0.0) + Vector3(s.vel.x, 0.0, s.vel.z) * 0.5, "landed": false, "until": battle.now + BAG_LIFE, "next": 0.0, "by": s, "thanked": []})
+	if bags.size() > MAX_BAGS:
+		bags.pop_front()
+
+
+## Bags fly in an arc, drop when they meet a wall, and look after whoever is near once they are down.
+func _run_bags(dt: float) -> void:
+	for i in range(bags.size() - 1, -1, -1):
+		var bag: Dictionary = bags[i]
+		if battle.now > bag["until"]:
+			bags.remove_at(i)
+		elif not bag["landed"]:
+			_fly_bag(bag, dt)
+		elif battle.now > bag["next"]:
+			bag["next"] = battle.now + 1.0
+			_serve(bag)
+
+
+func _fly_bag(bag: Dictionary, dt: float) -> void:
+	var vel: Vector3 = bag["vel"] + Vector3(0.0, -14.0 * dt, 0.0)
+	var from: Vector3 = bag["pos"]
+	var to: Vector3 = from + vel * dt
+	var level: float = maxf(battle.map.height_at(to.x, to.z), battle.map.water)
+	var hit: Dictionary = battle.raycast_world(from, to)
+	if not hit.is_empty() and hit["normal"].y < 0.6:
+		# A wall: stop here and fall straight down.
+		vel = Vector3(0.0, minf(vel.y, 0.0), 0.0)
+		to = from
+	elif not hit.is_empty():
+		to = hit["position"]
+		bag["landed"] = true
+	elif to.y <= level and from.y > level - 0.5:
+		to = Vector3(to.x, level, to.z)
+		bag["landed"] = true
+	elif to.y < level - 30.0:
+		bag["landed"] = true
+	bag["vel"] = vel
+	bag["pos"] = to
+
+
+func _serve(bag: Dictionary) -> void:
+	var by: Soldier = bag["by"]
+	var at: Vector3 = bag["pos"]
+	var used: bool = false
+	for s: Soldier in battle.soldiers.near_segment(at, at, MEND_RADIUS):
+		if not s.alive or s.team != by.team or s.vehicle != null or s.pos.distance_to(at) > MEND_RADIUS:
+			continue
+		var helped: bool = false
+		if bag["kind"] == "medic":
+			if s.health < 97.0:
+				s.mending = maxf(s.mending, 28.0)
+				helped = true
+		else:
+			for w in s.weapons:
+				if w.reserve < w.def.reserve:
+					helped = helped or float(w.reserve) < float(w.def.reserve) * 0.8
+					w.reserve = w.def.reserve
+			var carried: int = 3 if s.is_player else s.role_grenades
+			if s.grenades < carried:
+				s.grenades = carried
+				helped = true
+		used = used or helped
+		if helped and s != by and not bag["thanked"].has(s.id):
+			bag["thanked"].append(s.id)
+			battle.tally.helped(by, "Friend healed" if bag["kind"] == "medic" else "Friend resupplied")
+	if used:
+		mended.emit(at)
 
 
 func call_strike(by: Soldier, where: Vector3) -> void:
@@ -163,20 +240,8 @@ func _worn_vehicle(s: Soldier) -> Vehicle:
 func use(s: Soldier) -> bool:
 	if s.gear_left <= 0:
 		return false
-	if s.gear == "medic":
-		var needed: bool = false
-		var close: Array = battle.soldiers.near_segment(s.pos, s.pos, MEND_RADIUS)
-		if not close.has(s):
-			close.append(s)
-		for o: Soldier in close:
-			if o.alive and o.team == s.team and o.health < 97.0 and Squad.flat_distance(o.pos, s.pos) < MEND_RADIUS:
-				o.mending = 70.0
-				needed = true
-				if o != s:
-					battle.tally.helped(s)
-		if not needed:
-			return false
-		mended.emit(s.pos)
+	if s.gear == "medic" or s.gear == "ammo":
+		_throw_bag(s)
 	elif s.gear == "mines":
 		var where: Vector3 = s.pos + s.facing() * 0.9
 		if s.pos.y - battle.map.height_at(s.pos.x, s.pos.z) > 0.6 or battle.map.is_water(where.x, where.z):
@@ -192,20 +257,6 @@ func use(s: Soldier) -> bool:
 		if s.is_player:
 			battle.tally.add(40, worn.def.title + " repaired")
 		mended.emit(worn.center())
-	elif s.gear == "ammo":
-		for w in s.weapons:
-			w.reserve = w.def.reserve
-		s.grenades = maxi(s.grenades, 3)
-		for o: Soldier in battle.soldiers.near_segment(s.pos, s.pos, MEND_RADIUS):
-			if o != s and o.alive and o.team == s.team and Squad.flat_distance(o.pos, s.pos) < MEND_RADIUS:
-				for w in o.weapons:
-					if float(w.reserve) < float(w.def.reserve) * 0.5:
-						battle.tally.helped(s, "Friend resupplied")
-						break
-				for w in o.weapons:
-					w.reserve = w.def.reserve
-				o.grenades = maxi(o.grenades, o.role_grenades)
-		mended.emit(s.pos)
 	elif s.gear == "sensor" or s.gear == "beacon":
 		var spot: Vector3 = s.pos + s.facing() * 0.8
 		if s.pos.y - battle.map.height_at(s.pos.x, s.pos.z) > 0.6 or battle.map.is_water(spot.x, spot.z) or battle.map.nav.is_blocked(spot.x, spot.z):

@@ -3,7 +3,7 @@ render_mode cull_disabled, shadows_disabled;
 // Smoke, dust, fire, flashes and sparks on camera-facing squares.
 // INSTANCE_CUSTOM: x kind (0 smoke, 1 fire, 2 flash, 3 spark), y age 0-1, z a random number per puff. COLOR is tint and strength.
 
-uniform sampler2D grain : filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable, hint_default_white;
 
 varying vec4 info;
 varying vec4 tint;
@@ -13,7 +13,7 @@ float noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = p - i;
 	f = f * f * (3.0 - 2.0 * f);
-	return textureLod(grain, (i + f + 0.5) / 256.0, 0.0).r;
+	return textureLod(noise_map, (i + f + 0.5) / 256.0, 0.0).r;
 }
 
 void vertex() {

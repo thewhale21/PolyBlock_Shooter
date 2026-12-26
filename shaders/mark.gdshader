@@ -3,7 +3,7 @@ render_mode cull_disabled, shadows_disabled, depth_draw_never;
 // Scorch marks and craters burnt into the ground.
 // INSTANCE_CUSTOM: x strength, y a random number.
 
-uniform sampler2D grain : filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable, hint_default_white;
 
 varying vec2 info;
 
@@ -12,7 +12,7 @@ float noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = p - i;
 	f = f * f * (3.0 - 2.0 * f);
-	return textureLod(grain, (i + f + 0.5) / 256.0, 0.0).r;
+	return textureLod(noise_map, (i + f + 0.5) / 256.0, 0.0).r;
 }
 
 void vertex() {

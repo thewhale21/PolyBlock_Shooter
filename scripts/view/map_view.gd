@@ -689,7 +689,25 @@ func _on_exploded(where: Vector3, radius: float) -> void:
 				p["fuse"] = randf_range(0.12, 0.5)
 
 
+## Crates and drums caught by the raised rim of a crater would drop through it, so they are set back on top.
+func _keep_props_up() -> void:
+	for p in _props:
+		if not p["live"]:
+			continue
+		var body: RigidBody3D = p["body"]
+		var at: Vector3 = body.global_position
+		var edge: float = map.half - 1.0
+		var ground: float = map.terrain_at(at.x, at.z)
+		if at.y < ground - 0.1 or absf(at.x) > edge or absf(at.z) > edge:
+			var x: float = clampf(at.x, -edge, edge)
+			var z: float = clampf(at.z, -edge, edge)
+			body.global_position = Vector3(x, map.terrain_at(x, z) + 0.6, z)
+			body.linear_velocity = Vector3.ZERO
+
+
 func _physics_process(delta: float) -> void:
+	if Engine.get_physics_frames() % 20 == 0:
+		_keep_props_up()
 	for p in _props:
 		if not p["live"] or p["fuse"] < 0.0:
 			continue

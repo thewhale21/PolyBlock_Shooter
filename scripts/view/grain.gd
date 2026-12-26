@@ -25,5 +25,5 @@ static func texture() -> ImageTexture:
 static func material(shader: String) -> ShaderMaterial:
 	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = load("res://shaders/" + shader + ".gdshader")
-	m.set_shader_parameter("grain", texture())
+	m.set_shader_parameter("noise_map", texture())
 	return m

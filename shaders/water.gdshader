@@ -1,7 +1,7 @@
 shader_type spatial;
 // Sea and rivers: moving ripples, clear shallows, foam where the ground comes up to meet it.
 
-uniform sampler2D grain : filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform sampler2D height_map : filter_linear, hint_default_black;
 uniform float map_size = 480.0;
 uniform vec3 deep : source_color = vec3(0.07, 0.20, 0.27);
@@ -14,7 +14,7 @@ float noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = p - i;
 	f = f * f * (3.0 - 2.0 * f);
-	return texture(grain, (i + f + 0.5) / 256.0).r;
+	return texture(noise_map, (i + f + 0.5) / 256.0).r;
 }
 
 float swell(vec2 p) {

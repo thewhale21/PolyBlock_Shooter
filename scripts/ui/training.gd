@@ -45,6 +45,7 @@ func setup(owner_battle: Battle, owner_player: Player) -> void:
 		["Grenades", "Three of them are bunched up behind cover. Throw a grenade with %s. Aim above them." % _k("grenade"), _range.bind([[3.0, -8.0], [5.0, -9.0], [4.0, -6.5]], 4.0, 18.0), _all_down],
 		["Spotting", "Look at the far figure and tap %s to mark it for your whole side." % _k("orders"), _range.bind([[2.0, -60.0]], 0.0, 12.0), _spotted],
 		["Giving orders", "Hold %s for the command wheel, move the mouse to an order, and let go." % _k("orders"), _stay, _gave_order],
+		["Sending the squad", "Look at the marker over The Yard and tap %s. Your squad goes there." % _k("orders"), _stay, _sent],
 		["Medic", "A friend is down. Stand over them and press %s." % _k("use"), _wounded, _helped],
 		["Rockets", "Press %s for the launcher and destroy the car. Aim a little high." % _k("weapon_3"), _armour, _car_gone],
 		["Driving", "Get in the scout car with %s and drive to the marker." % _k("use"), _drive, _drove],
@@ -230,6 +231,11 @@ func _spotted() -> bool:
 
 func _gave_order() -> bool:
 	return gave != ""
+
+
+func _sent() -> bool:
+	var lead: Leadership = battle.leadership
+	return lead.squad == null or lead.squad.point != null and lead.order != Leadership.Order.FOLLOW
 
 
 func _on_ordered(text: String) -> void:

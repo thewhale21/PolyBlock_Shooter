@@ -49,6 +49,9 @@ var revived: int = 0
 var shaken: bool = false
 var training: Training = null
 var training_skips: int = 0
+var bag_check: bool = false
+var bounds_step: int = 0
+var bounds_problem: String = ""
 
 
 func run() -> void:
@@ -189,6 +192,8 @@ func _report_battle() -> void:
 	if not hit.is_empty():
 		gap = absf(hit["position"].y - battle.map.height_at(at.x, at.y))
 	_check(title + ", ground matches", gap < 0.05, "%.3f m apart" % gap)
+	var holes: int = _find_holes()
+	_check(title + ", no holes in the ground", holes <= 3, "%d of 600 places" % holes)
 	_check(title + ", " + mode, shots > 200 and deaths > 8, "%d shots, %d deaths, %d objective changes" % [shots, deaths, battle.rules.changes])
 	_check(title + ", routes", battle.soldiers.paths_failed * 50 <= battle.soldiers.paths_done, "%d found, %d failed" % [battle.soldiers.paths_done, battle.soldiers.paths_failed])
 	var travel: String = ""
@@ -309,7 +314,7 @@ func _begin_tour(sea: bool) -> void:
 	player.scripted = true
 	tour_index = -1
 	tour_results.clear()
-	tour = ["launch", "patrol", "fallen"] if sea else ["foot", "moves", "stairs", "car", "truck", "apc", "tank", "flak", "gunship", "lift", "fighter", "striker"]
+	tour = ["launch", "patrol", "fallen"] if sea else ["foot", "moves", "bounds", "stairs", "car", "truck", "apc", "tank", "flak", "gunship", "lift", "fighter", "striker"]
 
 
 ## The map editor and the war map, without saving anything.
@@ -360,6 +365,48 @@ func _on_cam_done() -> void:
 	cam_done = true
 
 
+## Drops 600 rays all over the map, craters included. Every one has to land on something solid.
+func _find_holes() -> int:
+	var holes: int = 0
+	var reach: float = battle.map.half - Player.EDGE
+	for i in range(600):
+		var x: float = randf_range(-reach, reach)
+		var z: float = randf_range(-reach, reach)
+		var level: float = battle.map.terrain_at(x, z)
+		var hit: Dictionary = battle.raycast_world(Vector3(x, level + 0.6, z), Vector3(x, level - 0.8, z))
+		if hit.is_empty() or hit["position"].y < level - 0.08:
+			holes += 1
+	return holes
+
+
+## Runs at the corner of the map, is caught by the rim of a crater, then is dropped far below the ground.
+func _test_bounds(age: float) -> void:
+	Input.action_release("fire")
+	var at: Vector3 = player.global_position
+	var reach: float = battle.map.half - Player.EDGE + 0.1
+	if absf(at.x) > reach or absf(at.z) > reach:
+		bounds_problem = "got off the map"
+	if age > 1.0 and at.y < battle.map.terrain_at(at.x, at.z) - 0.15:
+		bounds_problem = "went under the ground"
+	if bounds_step == 0 and age > 2.5:
+		bounds_step = 1
+		Input.action_release("forward")
+		Input.action_release("sprint")
+		player.deploy(battle.map.ground(40.0, 210.0), "ar")
+		player.soldier.safe_until = battle.now + 20.0
+	elif bounds_step == 1 and age > 3.2:
+		bounds_step = 2
+		# 7 m away is on the raised rim of a hole 6 m across the middle.
+		battle.destruction._dig(player.global_position + Vector3(7.0, 0.0, 0.0), 6.0)
+	elif bounds_step == 2 and age > 4.2:
+		bounds_step = 3
+		player.global_position -= Vector3(0.0, 30.0, 0.0)
+	elif bounds_step == 3 and age > 4.6:
+		bounds_step = 4
+		if not player.free_from_trap():
+			bounds_problem = "'I'm stuck' did nothing"
+
+
 func _nothing() -> void:
 	pass
 
@@ -406,6 +453,13 @@ func _tour_start(kind: String) -> void:
 		_begin_moves()
 	elif kind == "fallen":
 		_begin_fall()
+	elif kind == "bounds":
+		var corner: float = battle.map.half - 16.0
+		player.deploy(battle.map.ground(corner, corner), "ar")
+		player.look_yaw = -PI * 0.75
+		Input.action_press("sprint")
+		bounds_step = 0
+		bounds_problem = ""
 	elif kind == "foot":
 		_send_lander()
 		player._spot()
@@ -418,6 +472,7 @@ func _tour_start(kind: String) -> void:
 		player.soldier.health = 50.0
 		if not battle.gadgets.use(player.soldier):
 			tour_results.append("medic bag did not work")
+		bag_check = true
 		player.soldier.gear = "mines"
 		if not battle.gadgets.use(player.soldier):
 			tour_results.append("mine was not laid")
@@ -425,7 +480,19 @@ func _tour_start(kind: String) -> void:
 		battle.gadgets.next_strike = 0.0
 		for order in Leadership.MENU:
 			battle.leadership.give(order[1], open + Vector3(0.0, 0.0, -90.0))
+		# A tap on an objective sends the squad there.
+		var aim_at: CapturePoint = battle.rules.points[0]
+		player.camera.global_position = open + Vector3(0.0, 1.6, 0.0)
+		player.camera.look_at(aim_at.pos + Vector3(0.0, 8.0, 0.0), Vector3.UP)
+		player._send_squad()
+		if battle.leadership.squad.point == null:
+			tour_results.append("squad did not go to the objective")
 	else:
+		if kind == "fighter" or kind == "striker":
+			# From the strip, with a clear run.
+			for spot in battle.map.def["vehicles"]:
+				if spot["type"] == kind and int(spot["team"]) == player.soldier.team:
+					open = battle.map.ground(float(spot["x"]), float(spot["z"]) - 14.0)
 		v = battle.vehicles.add_extra(kind, open, 0.0, player.soldier.team)
 		if kind == "truck" or kind == "fighter":
 			# Take these from an AI driver, as the deploy screen does.
@@ -461,6 +528,8 @@ func _tour_drive() -> void:
 		_climb()
 	if kind == "moves":
 		_make_moves(battle.now - tour_began)
+	if kind == "bounds":
+		_test_bounds(battle.now - tour_began)
 	if v == null:
 		return
 	# The tour is about the controls, so enemy fire does not end it. A crash still does.
@@ -593,9 +662,16 @@ func _tour_score() -> void:
 	elif kind == "stairs":
 		if not tour_stairs.is_empty():
 			problem = "stopped %.1f m up, %d corners from the top" % [player.global_position.y - tour_from.y, tour_stairs.size()]
+	elif kind == "foot" and bag_check and (battle.gadgets.bags.is_empty() or not battle.gadgets.bags[0]["landed"]):
+		problem = "medic bag never landed"
 	elif kind == "moves":
 		if move_step < 6:
 			problem = "stopped at step %d of 6" % move_step
+	elif kind == "bounds":
+		if bounds_problem != "":
+			problem = bounds_problem
+		elif bounds_step < 4:
+			problem = "stopped at step %d of 4" % bounds_step
 	elif kind == "fallen":
 		if not cam_done:
 			problem = "camera did not hand back"

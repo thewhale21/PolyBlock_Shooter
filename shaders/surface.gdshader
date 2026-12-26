@@ -3,7 +3,7 @@ shader_type spatial;
 // object's own position, so no textures are needed and nothing swims when a vehicle moves.
 
 // Per object, set by VehicleView: x how far the left track has run, y the right one, z 1 when burnt out.
-uniform sampler2D grain : filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable, hint_default_white;
 instance uniform vec3 state = vec3(0.0);
 
 // 1 at night: some of the windows in buildings are lit.
@@ -27,7 +27,7 @@ float noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = p - i;
 	f = f * f * (3.0 - 2.0 * f);
-	return textureLod(grain, (i + f + 0.5) / 256.0, 0.0).r;
+	return textureLod(noise_map, (i + f + 0.5) / 256.0, 0.0).r;
 }
 
 float layers(vec2 p) {

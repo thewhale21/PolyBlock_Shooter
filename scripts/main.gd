@@ -448,6 +448,8 @@ func _pause_actions() -> Array:
 			if def.move != "boat" or battle.map.boat_nav != null:
 				kinds.append([def.title, _place_vehicle.bind(id)])
 		actions.append(kinds)
+	if player.is_active() and player.soldier.vehicle == null:
+		actions.append(["I'm stuck", _free_player])
 	actions.append(["Photo mode", _start_photo])
 	actions.append(["Settings", _show_settings])
 	actions.append(["Controls", _show_controls])
@@ -513,6 +515,12 @@ func _place_vehicle(id: String) -> void:
 	where = Vector3(clampf(where.x, -limit, limit), 0.0, clampf(where.z, -limit, limit))
 	battle.vehicles.add_extra(id, where, player.look_yaw, player.soldier.team)
 	_resume()
+
+
+func _free_player() -> void:
+	_resume()
+	if not player.free_from_trap():
+		battle.rules.announced.emit("Wait a few seconds and try again", -1)
 
 
 func _resume() -> void:

@@ -16,7 +16,7 @@ const TITLES: Dictionary = {
 	"forward": "Forward", "back": "Back", "left": "Left", "right": "Right", "jump": "Jump or climb", "sprint": "Sprint",
 	"crouch": "Crouch, or slide when running", "prone": "Lie down", "lean": "Lean, held with left or right", "crouch_alt": "Crouch, second key", "reload": "Reload", "grenade": "Grenade or bombs", "gear": "Use gear",
 	"melee": "Melee", "weapon_1": "Weapon 1", "weapon_2": "Weapon 2", "weapon_3": "Weapon 3", "use": "Use vehicle, or revive",
-	"swap": "Change seat", "orders": "Spot, or hold for orders", "map": "Map", "lamp": "Lamp", "scores": "Scores", "redeploy": "Redeploy",
+	"swap": "Change seat", "orders": "Spot, send squad, hold for orders", "map": "Map", "lamp": "Lamp", "scores": "Scores", "redeploy": "Redeploy",
 }
 
 

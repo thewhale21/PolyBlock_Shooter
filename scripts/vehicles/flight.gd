@@ -38,6 +38,11 @@ static func _helicopter(v: Vehicle, dt: float, battle: Battle) -> void:
 	if not v.grounded:
 		level = v.forward() * v.throttle * (v.def.speed if v.throttle > 0.0 else v.def.reverse) + v.right() * v.strafe * v.def.speed * 0.6
 		level = _bound(v, level, battle)
+		if v.power < 0.95:
+			# No creeping along the ground before the rotor can carry it.
+			level = Vector3.ZERO
+		elif manned and v.driver().is_player:
+			level *= clampf(over / 2.5, 0.12, 1.0)
 		var want: float = atan2(-v.aim_dir.x, -v.aim_dir.z)
 		var turn: float = clampf(wrapf(want - v.yaw, -PI, PI) * 2.5, -1.0, 1.0) * v.def.turn
 		if manned:
@@ -59,7 +64,7 @@ static func _helicopter(v: Vehicle, dt: float, battle: Battle) -> void:
 		v.pitch = 0.0
 		v.roll = 0.0
 		v.grounded = true
-		if impact > 12.0 or skid > 16.0:
+		if impact > 12.0 or skid > 26.0 or skid > 16.0 and impact > 3.0:
 			battle.vehicles.crash(v)
 		return
 	if over < 34.0 and manned and v.driver().is_player and _scrape(v, Vector3(0.0, 1.2, 0.0), 1.5, battle):
@@ -142,7 +147,7 @@ static func _scrape(v: Vehicle, offset: Vector3, radius: float, battle: Battle) 
 
 ## Helicopters slow to a stop at the edge of the map.
 static func _bound(v: Vehicle, level: Vector3, battle: Battle) -> Vector3:
-	var limit: float = battle.map.half + 25.0
+	var limit: float = battle.map.half - 10.0
 	var x: float = level.x
 	var z: float = level.z
 	if absf(v.pos.x) > limit and x * v.pos.x > 0.0:

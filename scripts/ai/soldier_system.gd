@@ -395,6 +395,11 @@ func _tumble(s: Soldier, dt: float) -> void:
 		s.airborne = false
 		s.down_until = battle.now + battle.rng.randf_range(0.7, 1.5)
 		s.vel = Vector3.ZERO
+		if floor_height < battle.map.water - 1.3:
+			# Thrown into a river, or off a bridge as it fell. Nobody wades out of that in full kit.
+			s.pos = to
+			hurt(s, 9999.0, s, Vector3.ZERO, "Drowned", false)
+			return
 	s.pos = to
 
 

@@ -24,6 +24,8 @@ var lamps: Array = []
 var lamp_count: int = 0
 var smoke_wait: float = 0.0
 var mines: MultiMesh
+## Thrown bags, one layer each for medic and ammo.
+var bag_layers: Dictionary = {}
 var trail_wait: float = 0.0
 var dust: Color = Color(0.55, 0.48, 0.36)
 ## How much to draw: 0.4 on Low up to 1 on High.
@@ -64,6 +66,24 @@ func setup(owner_battle: Battle) -> void:
 	disc.tube(Vector3(0, 0.0, 0), Vector3(0, 0.07, 0), 0.24, 0.22, 14, Color(0.27, 0.29, 0.19))
 	disc.tube(Vector3(0, 0.07, 0), Vector3(0, 0.10, 0), 0.10, 0.09, 10, Color(0.15, 0.15, 0.14))
 	mines = _layer(disc.build(), Gadgets.MAX_MINES + 6, false, "")
+	for kind in ["medic", "ammo"]:
+		var cloth: Color = Color(0.62, 0.16, 0.13) if kind == "medic" else Color(0.31, 0.34, 0.20)
+		var mark: Color = Color(0.93, 0.92, 0.88) if kind == "medic" else Color(0.80, 0.64, 0.26)
+		var sack: MeshKit = MeshKit.new()
+		sack.mat = MeshKit.Mat.PAINT
+		sack.tag = -1.0
+		sack.bevel_box(Vector3(0.0, 0.17, 0.0), Vector3(0.56, 0.34, 0.36), 0.05, cloth)
+		sack.box(Vector3(0.0, 0.36, 0.0), Vector3(0.22, 0.05, 0.05), Color(0.13, 0.13, 0.12))
+		if kind == "medic":
+			# A white cross on the top and both sides.
+			for z in [-0.182, 0.182]:
+				sack.box(Vector3(0.0, 0.17, z), Vector3(0.20, 0.06, 0.012), mark)
+				sack.box(Vector3(0.0, 0.17, z), Vector3(0.06, 0.20, 0.012), mark)
+		else:
+			for x in [-0.14, 0.0, 0.14]:
+				sack.box(Vector3(x, 0.17, 0.182), Vector3(0.05, 0.17, 0.012), mark)
+				sack.box(Vector3(x, 0.17, -0.182), Vector3(0.05, 0.17, 0.012), mark)
+		bag_layers[kind] = _layer(sack.build(), Gadgets.MAX_BAGS, false, "")
 	for i in range(4):
 		var lamp: OmniLight3D = OmniLight3D.new()
 		lamp.shadow_enabled = false
@@ -313,6 +333,18 @@ func _on_destroyed(v: Vehicle) -> void:
 
 # --- Things that go on for a while -------------------------------------------------
 
+func _show_bags() -> void:
+	for kind in bag_layers:
+		var layer: MultiMesh = bag_layers[kind]
+		var n: int = 0
+		for bag in battle.gadgets.bags:
+			if bag["kind"] == kind and n < layer.instance_count:
+				var spin: float = 0.0 if bag["landed"] else battle.now * 5.0
+				layer.set_instance_transform(n, Transform3D(Basis(Vector3.UP, bag["by"].id + spin), bag["pos"]))
+				n += 1
+		layer.visible_instance_count = n
+
+
 ## Damaged vehicles trail smoke, and wrecks burn until they are cleared away.
 func _smoke(delta: float) -> void:
 	smoke_wait -= delta
@@ -397,6 +429,7 @@ func _trails(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_smoke(delta)
+	_show_bags()
 	_trails(delta)
 	_draw_projectiles()
 	_draw_brass(delta)
