@@ -14,9 +14,9 @@ To edit, open `project.godot` in Godot.
 ## What is in it
 
 - **Maps:** Harrow Valley, Saltpan Airfield, Cinder Coast, Frost Pass, Ironworks, Larkspur Delta, Thornwood, Karst Citadel
-- **Modes:** Conquest, Breakthrough, Hold the Line, Team Deathmatch, Point Defence, Assault, Sandbox
+- **Modes:** Conquest, Breakthrough, Hold the Line, Team Deathmatch, Point Defence, Assault, Front Line, Flashpoint, Sabotage, Sandbox
 - **Training:** seventeen short lessons on a quiet practice ground, from the main menu
-- **Campaign:** five chapters of twelve territories, with a story told as you go. A failed attack keeps the ground it won. The enemy only strikes back after a defeat, and scouts warn you first. The enemy gets better with every chapter
+- **Campaign:** five chapters of twelve territories, with a story told as you go. A failed attack keeps the ground it won. The enemy only strikes back after a defeat, and scouts warn you first. Seven kinds of battle to attack in and three to defend in. Five difficulty levels, changeable between battles; the enemy also gets better with every chapter
 - **Classes:** assault, medic, engineer and recon, each with weapons, sights, attachments and paint to unlock
 - **Map editor:** lay out your own battlefield from the main menu, then save and play it
 - **Vehicles:** scout car, truck, carrier, tank, flak gun, gunship, transport helicopter, fighter, strike plane, landing boat, patrol boat
@@ -68,6 +68,7 @@ In Sandbox, press Esc on foot to place any vehicle in front of you.
 | Tab, K, Esc, F3 | Scores, redeploy, pause, performance |
 
 A game controller works as well: plug it in and press any button on it. The Controls tab lists what each button does.
+**Settings** has five strengths of aim assist for it, from off to very strong, and a turn speed. It never affects the mouse.
 
 If you ever get wedged somewhere, pause and choose **I'm stuck**: it puts you on open ground a few steps away. It works once every 15 seconds.
 

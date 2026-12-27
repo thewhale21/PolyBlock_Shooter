@@ -58,6 +58,10 @@ func tick(dt: float) -> void:
 			var old: int = p.team
 			if mode.can_capture(p) and p.advance(0.25, CAPTURE_RATE * battle.config.capture_pace, CLEAR_RATE, mode.clearing_side()):
 				_on_changed(p, old)
+		if not over:
+			mode.watch()
+	if over:
+		return
 	if battle.now >= _next_bleed:
 		_next_bleed += BLEED_INTERVAL
 		mode.bleed()

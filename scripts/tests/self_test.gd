@@ -12,6 +12,9 @@ const BATTLES: Array = [
 	{"map": "larkspur_delta", "mode": "assault", "seconds": 80.0},
 	{"map": "thornwood", "mode": "conquest", "seconds": 80.0},
 	{"map": "karst_citadel", "mode": "breakthrough", "seconds": 90.0},
+	{"map": "harrow_valley", "mode": "frontline", "seconds": 60.0},
+	{"map": "thornwood", "mode": "sabotage", "seconds": 60.0},
+	{"map": "ironworks", "mode": "flashpoint", "seconds": 60.0},
 ]
 const TOUR_SECONDS: float = 7.0
 
@@ -228,15 +231,17 @@ func _check_shooting() -> void:
 	var s: Soldier = null
 	var e: Soldier = null
 	for one in battle.soldiers.all:
-		if one.is_player or one.weapons.is_empty() or one.weapons[0].def.id != "ar":
+		if one.is_player or one.weapons.is_empty():
 			continue
 		if s == null:
 			s = one
 		elif e == null and one.team != s.team:
 			e = one
 	if s == null or e == null:
-		_check("Shooting", false, "no riflemen to test")
+		_check("Shooting", false, "nobody to test")
 		return
+	# Whatever they carried, this is about the rifle.
+	s.weapons[0] = battle.arsenal.make("ar")
 	var shares: Array = []
 	for gap in [15.0, 90.0]:
 		var landed: int = 0
@@ -381,7 +386,7 @@ func _check_screens() -> void:
 	editor.queue_free()
 	var war: Campaign = Campaign.new()
 	war.keep = false
-	war.begin(1)
+	war.begin(Campaign.STANDARD)
 	var target: String = ""
 	for t in war.territories():
 		if target == "" and war.can_attack(t["id"]):

@@ -33,6 +33,8 @@ var effects: Effects = null
 var collider: CollisionShape3D
 var capsule: CapsuleShape3D
 
+## Help for controller players.
+var assist: AimAssist = null
 var look_yaw: float = 0.0
 var look_pitch: float = 0.0
 var kick: float = 0.0
@@ -822,7 +824,7 @@ func _handle_fire(sprinting: bool) -> void:
 	var spread: float = current_spread()
 	var aim: Basis = Basis.from_euler(Vector3(look_pitch + kick, look_yaw, 0.0))
 	var from: Vector3 = global_position + soldier.lean + Vector3(0.0, eye_height, 0.0)
-	battle.soldiers.fire(soldier, from, -aim.z, spread)
+	battle.soldiers.fire(soldier, from, assist.bend(from, -aim.z) if assist != null else -aim.z, spread)
 	var strength: float = w.def.recoil * lerpf(1.0, 0.65, ads) * (0.55 if soldier.prone else (0.8 if soldier.crouching else 1.0))
 	if w.def.bipod and _rested():
 		strength *= 0.4
@@ -1017,7 +1019,7 @@ func _aim_lamp() -> void:
 		lamp.global_transform = Transform3D(camera.global_basis.orthonormalized(), camera.global_position + camera.global_basis * Vector3(0.18, -0.12, 0.0))
 
 
-## The controller's right stick turns the view, or the wheel pointer. It slows down over an enemy, as thumbs are clumsy.
+## The controller's right stick turns the view, or the wheel pointer. AimAssist does what it can for clumsy thumbs.
 func _look_with_stick(delta: float) -> void:
 	if not Controls.pad or not has_control():
 		return
@@ -1025,26 +1027,17 @@ func _look_with_stick(delta: float) -> void:
 	if wheel_open:
 		wheel_aim = Vector2(tilt.y, tilt.x) * WHEEL
 		return
+	var slow: float = 1.0
+	if soldier.vehicle == null or rides_open() or not soldier.vehicle.flies():
+		if assist == null:
+			assist = AimAssist.new(battle, self)
+		slow = assist.step(delta, tilt)
 	if tilt.length_squared() < 0.0001:
 		return
-	var rate: float = 3.6 * Settings.sensitivity * camera.fov / Settings.fov
-	if soldier.vehicle == null and _over_enemy():
-		rate *= 0.5
+	var rate: float = 3.6 * Settings.stick * slow * camera.fov / Settings.fov
 	var up: float = -1.0 if Settings.invert else 1.0
 	look_yaw = wrapf(look_yaw - tilt.y * rate * delta, -PI, PI)
 	look_pitch = clampf(look_pitch - up * tilt.x * rate * 0.7 * delta, -1.5, 1.5)
-
-
-func _over_enemy() -> bool:
-	var from: Vector3 = camera.global_position
-	var aim: Vector3 = -camera.global_basis.z
-	for s: Soldier in battle.soldiers.near_segment(from, from + aim * 90.0, 2.0):
-		if s.alive and s.team != soldier.team:
-			var to: Vector3 = s.chest() - from
-			var ahead: float = to.dot(aim)
-			if ahead > 1.0 and (to - aim * ahead).length() < 0.6 + ahead * 0.02:
-				return true
-	return false
 
 
 ## Camera and weapon model run at display rate, interpolating between physics ticks.

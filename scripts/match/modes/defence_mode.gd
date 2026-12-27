@@ -36,7 +36,7 @@ func _give(p: CapturePoint) -> void:
 
 
 func clearing_side() -> int:
-	return attacker
+	return attacker if attacker == rules.battle.config.player_team else -1
 
 
 ## The last objective is close to the defenders' base. When the player is attacking it they come back more slowly: four
@@ -46,7 +46,7 @@ func respawn_extra(team: int) -> float:
 		return 0.0
 	var gap: float = 1.0e9
 	for p in rules.points:
-		if p.team != attacker:
+		if p.team != attacker and in_play(p, attacker):
 			gap = minf(gap, Squad.flat_distance(p.pos, rules.battle.base_position(team)))
 	return clampf(4.0 + (170.0 - gap) * 0.12, 4.0, 14.0) * rules.battle.config.last_stand_ease
 

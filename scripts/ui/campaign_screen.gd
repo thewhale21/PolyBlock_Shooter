@@ -17,6 +17,7 @@ var war: Campaign
 var chosen: String = ""
 var nodes: Dictionary = {}
 var side: VBoxContainer
+var level_button: Button
 var tabs: Array[Button] = []
 var shown: int = 0
 var sources: Array = []
@@ -42,6 +43,8 @@ func setup(campaign: Campaign) -> void:
 	add_child(corner)
 	corner.add_child(UiKit.button("Back to main menu", 17, _on_close))
 	corner.add_child(UiKit.button("The story so far", 17, _on_story))
+	level_button = UiKit.button("", 17, _on_level)
+	corner.add_child(level_button)
 	var panel: PanelContainer = UiKit.panel(470.0)
 	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	panel.offset_left = -510.0
@@ -61,7 +64,10 @@ func setup(campaign: Campaign) -> void:
 	box.add_child(side)
 	chosen = war.threatened if war.threatened != "" else war.suggestion()
 	refresh()
-	_next_page()
+	if war.battles == 0 and war.unread > 0:
+		_on_level()
+	else:
+		_next_page()
 
 
 func _place_nodes() -> void:
@@ -113,6 +119,7 @@ func _draw() -> void:
 			draw_dashed_line(at, _spot(war.territory(war.target)), Color(1.0, 0.50, 0.22), 6.0, 14.0)
 			draw_string(font, at + Vector2(-70.0, 74.0), "Gathering to attack", HORIZONTAL_ALIGNMENT_CENTER, 140.0, 13, Color(1.0, 0.62, 0.35))
 		draw_circle(at, 46.0, Color(Factions.color(war.owner[id]), 0.55))
+		draw_string(font, at + Vector2(-70.0, 34.0), war.mission_of(id)["name"] if war.owner[id] == 1 else "Ours", HORIZONTAL_ALIGNMENT_CENTER, 140.0, 12, Color(0.96, 0.95, 0.90, 0.9))
 		if id == war.threatened or id == chosen:
 			draw_arc(at, 52.0, 0.0, TAU, 40, Color(1.0, 0.45, 0.3) if id == war.threatened else Color.WHITE, 4.0)
 
@@ -122,6 +129,7 @@ func refresh() -> void:
 		child.queue_free()
 	for i in range(tabs.size()):
 		tabs[i].modulate = Color(1.0, 0.92, 0.55) if i == shown else Color.WHITE
+	level_button.text = "Difficulty: %s" % Campaign.LEVELS[war.difficulty]["name"]
 	tabs[1].text = "Supply depot (%d)" % war.supplies
 	for id in nodes:
 		nodes[id].modulate = Color(1.0, 0.85, 0.75) if war.owner[id] == 1 else Color(0.78, 0.90, 1.0)
@@ -145,6 +153,7 @@ func _next_page_of_orders() -> void:
 	if war.threatened != "":
 		side.add_child(UiKit.label("%s is under attack" % war.territory(war.threatened)["name"], 20, Color(1.0, 0.7, 0.5)))
 		side.add_child(_wrapped(war.briefing(war.threatened)))
+		_kind_of_battle(war.threatened)
 		side.add_child(UiKit.button("Lead the defence", 20, _on_fight.bind(war.threatened)))
 		side.add_child(UiKit.button("Leave it to the garrison (%d%% hold)" % int(Campaign.GARRISON_ODDS * 100.0), 14, _on_garrison))
 	elif chosen != "":
@@ -175,7 +184,8 @@ func _place(t: Dictionary) -> void:
 		side.add_child(_wrapped("This is ours. It brings in supplies."))
 		return
 	var sky: String = "%s, %s" % [BattleConfig.HOURS[int(t["hour"])]["name"], str(BattleConfig.WEATHERS[int(t["weather"])]["name"]).to_lower()]
-	side.add_child(UiKit.label("%s   %s   Against: %s" % [war.mission_of(id)["name"], sky, str(war.here().get("grade", "regulars")).to_lower()], 14, MUTED))
+	side.add_child(UiKit.label("%s   Against: %s" % [sky, str(war.here().get("grade", "regulars")).to_lower()], 14, MUTED))
+	_kind_of_battle(id)
 	if war.can_attack(id):
 		side.add_child(UiKit.button("Attack " + str(t["name"]), 22, _on_fight.bind(id)))
 		side.add_child(UiKit.label("Click another place on a gold road to go there instead.", 13, MUTED))
@@ -183,6 +193,14 @@ func _place(t: Dictionary) -> void:
 		side.add_child(_wrapped("Hold %d places before you can reach it." % int(war.here().get("need", 1))))
 	else:
 		side.add_child(_wrapped("Too far from your own ground. Take a place next to it first."))
+
+
+## What has to be done to win there.
+func _kind_of_battle(id: String) -> void:
+	var mission: Dictionary = war.mission_of(id)
+	for m in GameMode.LIST:
+		if m["id"] == mission["mode"]:
+			side.add_child(_wrapped("%s: %s" % [mission["name"], m["about"]]))
 
 
 # --- Supply depot --------------------------------------------------------------------------
@@ -215,11 +233,8 @@ func _depot() -> void:
 func _about_war() -> void:
 	side.add_child(UiKit.label(war.data["name"], 24))
 	side.add_child(UiKit.label("%d battles, %d won     %d h %02d min in battle" % [war.battles, war.victories, int(war.played / 3600.0), int(war.played / 60.0) % 60], 14, MUTED))
-	side.add_child(_wrapped("The war is saved after every battle. The enemy gets better with every chapter; the skill below moves the whole war up or down."))
-	var levels: Array = []
-	for d in BattleConfig.DIFFICULTY:
-		levels.append(d["name"])
-	UiKit.choice(side, "Skill", levels, war.difficulty, _on_skill)
+	side.add_child(_wrapped("The war is saved after every battle. The enemy gets better with every chapter; the difficulty moves the whole war up or down, and can be changed between battles."))
+	side.add_child(UiKit.button("Difficulty: %s" % Campaign.LEVELS[war.difficulty]["name"], 15, _on_level))
 	if sources.size() > 1:
 		var names: Array = []
 		var current: int = 0
@@ -325,9 +340,22 @@ func _on_perk(id: String) -> void:
 	refresh()
 
 
-func _on_skill(index: int) -> void:
+func _on_level() -> void:
+	var lines: Array = []
+	var actions: Array = []
+	for i in range(Campaign.LEVELS.size()):
+		var l: Dictionary = Campaign.LEVELS[i]
+		lines.append("%s.  %s" % [l["name"], l["about"]])
+		actions.append([str(l["name"]) + ("   (now)" if i == war.difficulty else ""), _on_level_picked.bind(i)])
+	_show_page(["How hard should it be?", "\n".join(lines) + "\n\nWhichever you pick, each chapter is harder than the one before. You can change this between battles."], actions)
+
+
+func _on_level_picked(index: int) -> void:
 	war.difficulty = index
 	war.save_file()
+	refresh()
+	looking_back = -1
+	_on_page_read()
 
 
 func _on_source(index: int) -> void:
@@ -352,7 +380,7 @@ func _on_restart() -> void:
 	_place_nodes()
 	chosen = war.suggestion()
 	refresh()
-	_next_page()
+	_on_level()
 
 
 func _on_close() -> void:

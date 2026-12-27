@@ -103,7 +103,7 @@ static func _plane(v: Vehicle, dt: float, battle: Battle) -> void:
 	var wanted: Vector3 = v.aim_dir
 	if not manned:
 		wanted = v.nose() + Vector3(0.0, -0.8, 0.0)
-	var limit: float = battle.map.half + 230.0
+	var limit: float = battle.map.half + 175.0
 	if absf(v.pos.x) > limit or absf(v.pos.z) > limit:
 		# The edge of the theatre: the aircraft turns itself back.
 		wanted = Vector3(-v.pos.x, 0.0, -v.pos.z).normalized()

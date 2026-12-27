@@ -84,6 +84,10 @@ func on_captured(_p: CapturePoint) -> void:
 	rules.announced.emit("Sector %d taken. %s left" % [at, "One" if sectors.size() - at == 1 else str(sectors.size() - at)], attacker)
 
 
+func status() -> String:
+	return "Sector %d of %d" % [mini(at + 1, sectors.size()), sectors.size()]
+
+
 func needs_push(team: int) -> bool:
 	if team == attacker:
 		return float(rules.tickets[team]) < float(rules.initial[team]) * 0.4

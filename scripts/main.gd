@@ -62,7 +62,7 @@ func show_campaign() -> void:
 	if war == null:
 		war = Campaign.new()
 		if not war.load_file():
-			war.begin(last_config.difficulty if last_config != null else 1)
+			war.begin(Campaign.STANDARD)
 	_build_backdrop()
 	war_screen = CampaignScreen.new()
 	layer.add_child(war_screen)
@@ -75,7 +75,7 @@ func show_campaign() -> void:
 func _on_war_chosen(path: String) -> void:
 	war = Campaign.new(path)
 	if not war.load_file():
-		war.begin(last_config.difficulty if last_config != null else 1)
+		war.begin(Campaign.STANDARD)
 	show_campaign()
 
 

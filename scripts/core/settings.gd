@@ -17,6 +17,9 @@ static var quality: int = 2
 static var custom: Dictionary = {}
 static var sensitivity: float = 1.0
 static var fov: float = 78.0
+## Controller only: how fast the stick turns the view, and an index into AimAssist.LEVELS.
+static var stick: float = 1.0
+static var assist: int = 3
 static var fullscreen: bool = false
 static var vsync: bool = true
 static var show_fps: bool = false
@@ -72,6 +75,8 @@ static func load_file() -> void:
 	target = clampi(int(parsed.get("target", target)), 0, 144)
 	sensitivity = clampf(float(parsed.get("sensitivity", sensitivity)), 0.1, 4.0)
 	fov = clampf(float(parsed.get("fov", fov)), 60.0, 105.0)
+	stick = clampf(float(parsed.get("stick", stick)), 0.2, 3.0)
+	assist = clampi(int(parsed.get("assist", assist)), 0, AimAssist.LEVELS.size() - 1)
 	fullscreen = bool(parsed.get("fullscreen", fullscreen))
 	vsync = bool(parsed.get("vsync", vsync))
 	show_fps = bool(parsed.get("show_fps", show_fps))
@@ -99,7 +104,7 @@ static func load_file() -> void:
 static func save_file() -> void:
 	var file: FileAccess = FileAccess.open(PATH, FileAccess.WRITE)
 	if file != null:
-		file.store_string(JSON.stringify({"preset": QUALITY[quality]["name"], "target": target, "custom": custom, "sensitivity": sensitivity, "fov": fov, "fullscreen": fullscreen, "vsync": vsync, "show_fps": show_fps, "invert": invert, "radio": radio, "keys": keys, "volumes": volumes}))
+		file.store_string(JSON.stringify({"preset": QUALITY[quality]["name"], "target": target, "custom": custom, "sensitivity": sensitivity, "fov": fov, "stick": stick, "assist": assist, "fullscreen": fullscreen, "vsync": vsync, "show_fps": show_fps, "invert": invert, "radio": radio, "keys": keys, "volumes": volumes}))
 		file.close()
 
 

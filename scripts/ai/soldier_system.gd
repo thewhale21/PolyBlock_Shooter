@@ -324,6 +324,10 @@ func _move(s: Soldier, dt: float) -> void:
 	s.vel = s.vel.lerp(wish, minf(1.0, dt * 9.0))
 	if s.vel.length_squared() < 0.01:
 		s.stuck_time = 0.0
+		# Someone revived where they fell in mid-air, or left on a kerb, settles on the ground.
+		var level: float = battle.map.height_at(s.pos.x, s.pos.z)
+		if absf(s.pos.y - level) > 0.02:
+			s.pos = Vector3(s.pos.x, level, s.pos.z)
 		return
 	var nx: float = s.pos.x + s.vel.x * dt
 	var nz: float = s.pos.z + s.vel.z * dt

@@ -201,13 +201,16 @@ func _draw_score() -> void:
 	var seconds: int = int(maxf(0.0, battle.rules.time_left))
 	var endless: bool = battle.rules.mode.unlimited(0) and battle.rules.mode.unlimited(1)
 	_text(Vector2(mid - 50.0, 34.0), "" if endless else "%d:%02d" % [seconds / 60, seconds % 60], 18, PAPER, HORIZONTAL_ALIGNMENT_CENTER, 100.0)
-	var n: int = battle.rules.points.size()
-	if not battle.rules.mode.shows_points():
-		n = 0
+	var listed: Array = []
+	for p in battle.rules.points:
+		if battle.rules.mode.lists(p):
+			listed.append(p)
+	var n: int = listed.size()
 	for i in range(n):
-		var p: CapturePoint = battle.rules.points[i]
+		var p: CapturePoint = listed[i]
 		var c: Vector2 = Vector2(mid + (float(i) - float(n - 1) * 0.5) * 21.0, 54.0)
 		_draw_point_badge(c, p, 9.0)
+	_text(Vector2(mid - 200.0, 82.0), battle.rules.mode.status(), 13, Color(PAPER, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 400.0)
 
 
 func _draw_point_badge(c: Vector2, p: CapturePoint, r: float) -> void:
@@ -427,7 +430,7 @@ func _full_help(v: Vehicle) -> String:
 func _draw_capture() -> void:
 	var s: Soldier = player.soldier
 	for p in battle.rules.points:
-		if battle.rules.mode.shows_points() and Squad.flat_distance(p.pos, s.pos) < p.radius:
+		if battle.rules.mode.shows_points() and battle.rules.mode.marks(p) and Squad.flat_distance(p.pos, s.pos) < p.radius:
 			var mid: Vector2 = Vector2(size.x * 0.5, 160.0)
 			_draw_point_badge(mid, p, 20.0)
 			_text(mid + Vector2(-150.0, 40.0), "%s   %d vs %d" % [p.title, p.counts[s.team], p.counts[1 - s.team]], 15, PAPER, HORIZONTAL_ALIGNMENT_CENTER, 300.0)
@@ -482,6 +485,9 @@ func _draw_markers() -> void:
 			draw_arc(at, 20.0, 0.0, TAU, 28, Color(PAPER, 0.8), 1.5)
 			var offer: String = "squad: hold" if battle.rules.mode.is_friendly(p, player.soldier.team) else "squad: attack"
 			_text(at + Vector2(-80.0, -26.0), Controls.key("orders") + "   " + offer, 14, MATE, HORIZONTAL_ALIGNMENT_CENTER, 160.0)
+		var extra: String = battle.rules.mode.label(p)
+		if extra != "":
+			_text(at + Vector2(-80.0, 42.0), extra, 14, Color(1.0, 0.80, 0.40), HORIZONTAL_ALIGNMENT_CENTER, 160.0)
 		_text(at + Vector2(-40.0, 27.0), "%d m" % int(camera.global_position.distance_to(p.pos)), 12, Color(PAPER, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 80.0)
 	for bag in battle.gadgets.bags:
 		var over_bag: Vector3 = bag["pos"] + Vector3(0.0, 0.9, 0.0)

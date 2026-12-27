@@ -10,6 +10,9 @@ const LIST: Array = [
 	{"id": "assault", "name": "Assault", "about": "The enemy holds everything. Take it all before your tickets run out."},
 	{"id": "breakthrough", "name": "Breakthrough", "about": "Push the enemy back one sector at a time. Each sector taken brings reinforcements."},
 	{"id": "holdline", "name": "Hold the Line", "about": "The enemy attacks sector by sector. Stop them before the last one falls."},
+	{"id": "frontline", "name": "Front Line", "about": "One front, pushed back and forth. Only the objectives beside it can be taken."},
+	{"id": "flashpoint", "name": "Flashpoint", "about": "One objective at a time. Hold it to drain the enemy until the fight moves on."},
+	{"id": "sabotage", "name": "Sabotage", "about": "Take a target to set a charge, then guard it until it goes off."},
 	{"id": "sandbox", "name": "Sandbox", "about": "Endless war. Pause to place vehicles where you stand."},
 ]
 
@@ -26,6 +29,13 @@ static func create(id: String, owner_rules: MatchManager) -> GameMode:
 	elif id == "breakthrough" or id == "holdline":
 		mode = BreakthroughMode.new()
 		mode.set_attacker(owner_rules.battle.config.player_team if id == "breakthrough" else 1 - owner_rules.battle.config.player_team)
+	elif id == "sabotage":
+		mode = SabotageMode.new()
+		mode.set_attacker(owner_rules.battle.config.player_team)
+	elif id == "frontline":
+		mode = FrontlineMode.new()
+	elif id == "flashpoint":
+		mode = FlashpointMode.new()
 	elif id == "sandbox":
 		mode = SandboxMode.new()
 	else:
@@ -54,6 +64,26 @@ func shows_points() -> bool:
 ## Whether to show an objective on screen at all.
 func marks(p: CapturePoint) -> bool:
 	return shows_points() or in_play(p, 0)
+
+
+## Whether the row of objectives at the top of the screen includes this one.
+func lists(_p: CapturePoint) -> bool:
+	return shows_points()
+
+
+## A few words under an objective's marker, or "".
+func label(_p: CapturePoint) -> String:
+	return ""
+
+
+## How things stand, in one line under the score, or "".
+func status() -> String:
+	return ""
+
+
+## Called four times a second, for whatever runs on a clock of its own.
+func watch() -> void:
+	pass
 
 
 ## Whether a team is losing badly enough for its one last push.

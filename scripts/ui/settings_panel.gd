@@ -48,6 +48,11 @@ func _build() -> void:
 	right.add_child(UiKit.label("View", 20))
 	UiKit.slider(right, "Field of view", 60, 105, 1, int(Settings.fov), _on_fov)
 	UiKit.slider(right, "Mouse speed (%)", 20, 300, 10, int(roundf(Settings.sensitivity * 100.0)), _on_mouse)
+	var helps: Array = []
+	for l in AimAssist.LEVELS:
+		helps.append(l["name"])
+	UiKit.choice(right, "Controller aim assist", helps, Settings.assist, _on_assist)
+	UiKit.slider(right, "Controller turn speed (%)", 20, 300, 10, int(roundf(Settings.stick * 100.0)), _on_stick)
 	UiKit.check(right, "Mouse up looks down", Settings.invert, _on_invert)
 	UiKit.check(right, "Full screen", Settings.fullscreen, _on_fullscreen)
 	UiKit.check(right, "Match screen refresh", Settings.vsync, _on_vsync)
@@ -121,6 +126,16 @@ func _on_fov(value: int) -> void:
 
 func _on_mouse(value: int) -> void:
 	Settings.sensitivity = float(value) / 100.0
+	changed.emit()
+
+
+func _on_assist(index: int) -> void:
+	Settings.assist = index
+	changed.emit()
+
+
+func _on_stick(value: int) -> void:
+	Settings.stick = float(value) / 100.0
 	changed.emit()
 
 

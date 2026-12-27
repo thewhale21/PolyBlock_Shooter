@@ -13,8 +13,26 @@ const MISSIONS: Dictionary = {
 	"conquest": {"mode": "conquest", "tickets": 420, "minutes": 35.0, "pace": 0.8, "name": "Contested ground"},
 	"assault": {"mode": "assault", "tickets": 260, "minutes": 30.0, "pace": 0.24, "name": "Assault"},
 	"hunt": {"mode": "deathmatch", "tickets": 260, "minutes": 30.0, "pace": 1.0, "name": "Hunt them down"},
+	"frontline": {"mode": "frontline", "tickets": 420, "minutes": 32.0, "pace": 0.45, "name": "Front line"},
+	"flashpoint": {"mode": "flashpoint", "tickets": 460, "minutes": 30.0, "pace": 0.8, "name": "Flashpoint"},
+	"sabotage": {"mode": "sabotage", "tickets": 240, "minutes": 26.0, "pace": 0.4, "name": "Sabotage"},
 	"holdline": {"mode": "holdline", "tickets": 260, "minutes": 26.0, "pace": 0.24, "name": "Hold the line"},
+	"stand": {"mode": "defence", "tickets": 260, "minutes": 22.0, "pace": 0.24, "name": "Stand your ground"},
+	"counter": {"mode": "frontline", "tickets": 380, "minutes": 26.0, "pace": 0.45, "name": "Meet them in the open"},
 }
+## What a defence can turn into. The base itself is always held sector by sector.
+const DEFENCES: Array = ["holdline", "stand", "counter"]
+## How hard the war is. `skill` is the soldiers' level, `ours` and `theirs` their aim against that level in percent, `men`
+## how many more or fewer the enemy brings, `army` its reinforcements, and `help` how much our guns do at a last objective.
+## Our own side aims about as well at every level, so choosing a harder one never makes the player's army better.
+const LEVELS: Array = [
+	{"name": "Story", "about": "For the story and the scenery. They miss a lot.", "skill": 0, "ours": 165, "theirs": 90, "men": -7, "army": 0.75, "help": 0.4},
+	{"name": "Relaxed", "about": "For newer players. Fewer of them, and slower to react.", "skill": 0, "ours": 155, "theirs": 125, "men": -3, "army": 0.9, "help": 0.2},
+	{"name": "Standard", "about": "For a good player. Expect to lose some battles the first time.", "skill": 1, "ours": 100, "theirs": 100, "men": 0, "army": 1.0, "help": 0.0},
+	{"name": "Hard", "about": "Quicker, straighter shooting, and more of them behind every wall.", "skill": 2, "ours": 64, "theirs": 80, "men": 2, "army": 1.1, "help": -0.25},
+	{"name": "Brutal", "about": "Their best army from the first day. Most attacks will take several tries.", "skill": 2, "ours": 64, "theirs": 105, "men": 5, "army": 1.2, "help": -0.6},
+]
+const STANDARD: int = 2
 
 var source: String = "res://data/campaign.json"
 var data: Dictionary = {}
@@ -26,7 +44,8 @@ var supplies: int = 3
 var reserves: int = 0
 ## Turns on this front.
 var turn: int = 1
-var difficulty: int = 1
+## An index into LEVELS.
+var difficulty: int = STANDARD
 ## Attacks that failed but gained something, by territory: how many sectors were kept, and how worn the enemy there is.
 var gains: Dictionary = {}
 ## The territory the enemy means to attack next, and where the force for it is gathering. "" when nothing is known.
@@ -210,7 +229,9 @@ func buy_reserves() -> bool:
 
 func mission_of(id: String) -> Dictionary:
 	if owner[id] == 0:
-		return MISSIONS["holdline"]
+		if id == here()["home"]:
+			return MISSIONS["holdline"]
+		return MISSIONS[DEFENCES[territories().find(territory(id)) % DEFENCES.size()]]
 	return MISSIONS.get(str(territory(id).get("mission", "breakthrough")), MISSIONS["breakthrough"])
 
 
@@ -231,10 +252,11 @@ func config_for(id: String) -> BattleConfig:
 	c.map_path = map_path(id)
 	c.mode = mission["mode"]
 	# The first front is fought against tired, badly led troops, and the last against the best they have.
-	c.soldiers = [44, 41 + int(roundf(depth() * 9.0))]
-	c.difficulty = difficulty
-	c.ai_aim = [100, int(roundf(lerpf(85.0, 130.0, depth())))]
-	c.last_stand_ease = lerpf(0.85, 0.15, depth())
+	var level: Dictionary = LEVELS[difficulty]
+	c.soldiers = [44, 44 + int(roundf(depth() * 8.0)) + int(level["men"])]
+	c.difficulty = level["skill"]
+	c.ai_aim = [level["ours"], int(roundf(lerpf(95.0, 135.0, depth()) * float(level["theirs"]) * 0.01))]
+	c.last_stand_ease = clampf(lerpf(0.7, 0.1, depth()) + float(level["help"]), 0.0, 1.0)
 	c.objectives = 26
 	c.tickets = mission["tickets"]
 	c.time_limit = float(mission["minutes"]) * 60.0
@@ -246,19 +268,19 @@ func config_for(id: String) -> BattleConfig:
 	c.fleets = [fleet.duplicate(), enemy_fleet()]
 	# A country closing in on its capital fights harder; so does a well-supplied army.
 	var ours: float = 1.0 + 0.2 * float(reserves) + (0.12 if perks.has("hospital") else 0.0)
-	var theirs: float = float(here().get("strength", 1.0)) + lerpf(-0.08, 0.12, depth()) + 0.02 * float(mini(turn, 8))
+	var theirs: float = float(here().get("strength", 1.0)) + lerpf(0.12, 0.28, depth()) + 0.02 * float(mini(turn, 8))
 	if id == here()["enemy_home"]:
 		theirs += 0.25
 	# Attacking costs more than holding.
-	if c.mode == "breakthrough" or c.mode == "assault":
+	if c.mode == "breakthrough" or c.mode == "assault" or c.mode == "sabotage":
 		ours += 0.35
-	elif c.mode == "holdline":
+	elif c.mode == "holdline" or c.mode == "defence":
 		theirs += 0.9
 	if not defending:
 		var kept: Dictionary = gains.get(id, {})
 		c.foothold = int(kept.get("sectors", 0))
 		theirs *= 1.0 - 0.1 * float(kept.get("worn", 0))
-	c.ticket_share = [ours, theirs]
+	c.ticket_share = [ours, theirs * float(level["army"])]
 	c.briefing = [("Day %d: %s" if not defending else "Day %d: the defence of %s") % [turn, t["name"]], briefing(id)]
 	return c
 
@@ -528,7 +550,7 @@ func save_file() -> void:
 		return
 	var file: FileAccess = FileAccess.open(save_path(), FileAccess.WRITE)
 	if file != null:
-		file.store_string(JSON.stringify({"front": front, "owner": owner, "fleet": fleet, "perks": perks, "supplies": supplies, "reserves": reserves, "turn": turn, "difficulty": difficulty,
+		file.store_string(JSON.stringify({"front": front, "owner": owner, "fleet": fleet, "perks": perks, "supplies": supplies, "reserves": reserves, "turn": turn, "level": difficulty,
 			"threatened": threatened, "won": won_war, "battles": battles, "victories": victories, "played": played, "log": news,
 			"gains": gains, "target": target, "massing": massing, "quiet": quiet_until, "taken_on": taken_on, "told": told, "pages": pages, "unread": unread}))
 		file.close()
@@ -540,7 +562,8 @@ func load_file() -> bool:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path()))
 	if not parsed is Dictionary or not parsed.has("owner") or not parsed.has("front"):
 		return false
-	difficulty = clampi(int(parsed.get("difficulty", 1)), 0, BattleConfig.DIFFICULTY.size() - 1)
+	# Older saves had three skill levels: recruit, regular and veteran.
+	difficulty = clampi(int(parsed.get("level", int(parsed.get("difficulty", 1)) + 1)), 0, LEVELS.size() - 1)
 	_open_front(clampi(int(parsed["front"]), 0, data["fronts"].size() - 1))
 	for id in parsed["owner"]:
 		if owner.has(id):
