@@ -21,16 +21,24 @@ func enemies_of(for_team: int) -> int:
 	return counts[1 - for_team]
 
 
-## Advances the capture and returns true if ownership changed.
-func advance(dt: float, rate: float) -> bool:
+## Advances the capture and returns true if ownership changed. `clear_rate` is used instead of `rate` by a side that has
+## cleared the place of enemies and does not own it yet; pass the same number for both to do without.
+func advance(dt: float, rate: float, clear_rate: float = 0.0, clears: int = -1) -> bool:
 	var before: int = team
 	var diff: int = clampi(counts[0] - counts[1], -6, 6)
+	var taker: int = 0 if diff > 0 else 1
+	var speed: float = rate
+	if clears == taker and diff != 0 and counts[1 - taker] == 0 and team != taker:
+		# Nobody left to argue: even one or two soldiers make headway.
+		speed = maxf(rate, clear_rate)
+		diff = maxi(absi(diff), 3) * (1 if taker == 0 else -1)
 	if diff == 0:
 		if counts[0] == 0 and team != NEUTRAL:
 			var home: float = 1.0 if team == 0 else -1.0
-			control = move_toward(control, home, dt * 0.05)
+			# What was won drains away no faster than it was built up.
+			control = move_toward(control, home, dt * minf(0.05, rate * 2.3))
 		return false
-	control = clampf(control + float(diff) * rate * dt, -1.0, 1.0)
+	control = clampf(control + float(diff) * speed * dt, -1.0, 1.0)
 	if team == 0 and control <= 0.0:
 		team = NEUTRAL
 	elif team == 1 and control >= 0.0:

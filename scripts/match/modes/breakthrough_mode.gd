@@ -26,10 +26,27 @@ func setup() -> void:
 		sectors.append([])
 	for i in range(rows.size()):
 		sectors[mini(int(float(i * count) / float(rows.size())), count - 1)].append(rows[i][1])
+	at = clampi(rules.battle.config.foothold, 0, count - 1)
+	for i in range(at):
+		for p in sectors[i]:
+			_give(p)
 
 
 func _nearer(a: Array, b: Array) -> bool:
 	return a[0] < b[0]
+
+
+## Sectors are handed over in `setup`, once they are known.
+func _start_from(_count: int) -> void:
+	pass
+
+
+func last_stand() -> bool:
+	return at >= sectors.size() - 1
+
+
+func ground_taken() -> int:
+	return at
 
 
 func can_capture(p: CapturePoint) -> bool:
@@ -48,6 +65,7 @@ func bleed() -> void:
 	if not _told and rules.battle.now >= _opens_at:
 		_told = true
 		rules.announced.emit("The next sector is open", attacker)
+	_support()
 
 
 func on_captured(_p: CapturePoint) -> void:
@@ -69,7 +87,7 @@ func on_captured(_p: CapturePoint) -> void:
 func needs_push(team: int) -> bool:
 	if team == attacker:
 		return float(rules.tickets[team]) < float(rules.initial[team]) * 0.4
-	return at > 0 and at == sectors.size() - 1
+	return at > rules.battle.config.foothold and at == sectors.size() - 1
 
 
 func on_time_up() -> void:

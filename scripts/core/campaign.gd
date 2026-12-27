@@ -27,6 +27,19 @@ var reserves: int = 0
 ## Turns on this front.
 var turn: int = 1
 var difficulty: int = 1
+## Attacks that failed but gained something, by territory: how many sectors were kept, and how worn the enemy there is.
+var gains: Dictionary = {}
+## The territory the enemy means to attack next, and where the force for it is gathering. "" when nothing is known.
+var target: String = ""
+var massing: String = ""
+## No new enemy attack is planned before this day.
+var quiet_until: int = 3
+## The day each territory was taken, and how many of the front's events have been told.
+var taken_on: Dictionary = {}
+var told: int = 0
+## Every page of the story told so far, as [title, text], and how many of the last ones have not been read.
+var pages: Array = []
+var unread: int = 0
 ## The territory the enemy is attacking, waiting for an answer.
 var threatened: String = ""
 ## What the present battle is over: "" between battles.
@@ -78,6 +91,8 @@ func begin(skill: int) -> void:
 	victories = 0
 	played = 0.0
 	news = []
+	pages = []
+	unread = 0
 	_open_front(0)
 	save_file()
 
@@ -90,8 +105,14 @@ func _open_front(index: int) -> void:
 	reserves = 0
 	turn = 1
 	threatened = ""
+	target = ""
+	massing = ""
+	quiet_until = 3
+	gains.clear()
+	taken_on.clear()
+	told = 0
 	fighting = ""
-	_note(str(here().get("intro", "")))
+	_page(here().get("intro_page", []))
 
 
 ## The front being fought over now.
@@ -209,8 +230,11 @@ func config_for(id: String) -> BattleConfig:
 	defending = owner[id] == 0
 	c.map_path = map_path(id)
 	c.mode = mission["mode"]
-	c.soldiers = [44, 44]
+	# The first front is fought against tired, badly led troops, and the last against the best they have.
+	c.soldiers = [44, 41 + int(roundf(depth() * 9.0))]
 	c.difficulty = difficulty
+	c.ai_aim = [100, int(roundf(lerpf(85.0, 130.0, depth())))]
+	c.last_stand_ease = lerpf(0.85, 0.15, depth())
 	c.objectives = 26
 	c.tickets = mission["tickets"]
 	c.time_limit = float(mission["minutes"]) * 60.0
@@ -222,7 +246,7 @@ func config_for(id: String) -> BattleConfig:
 	c.fleets = [fleet.duplicate(), enemy_fleet()]
 	# A country closing in on its capital fights harder; so does a well-supplied army.
 	var ours: float = 1.0 + 0.2 * float(reserves) + (0.12 if perks.has("hospital") else 0.0)
-	var theirs: float = float(here().get("strength", 1.0)) + 0.02 * float(mini(turn, 8))
+	var theirs: float = float(here().get("strength", 1.0)) + lerpf(-0.08, 0.12, depth()) + 0.02 * float(mini(turn, 8))
 	if id == here()["enemy_home"]:
 		theirs += 0.25
 	# Attacking costs more than holding.
@@ -230,12 +254,38 @@ func config_for(id: String) -> BattleConfig:
 		ours += 0.35
 	elif c.mode == "holdline":
 		theirs += 0.9
+	if not defending:
+		var kept: Dictionary = gains.get(id, {})
+		c.foothold = int(kept.get("sectors", 0))
+		theirs *= 1.0 - 0.1 * float(kept.get("worn", 0))
 	c.ticket_share = [ours, theirs]
+	c.briefing = [("Day %d: %s" if not defending else "Day %d: the defence of %s") % [turn, t["name"]], briefing(id)]
 	return c
 
 
+## Why this battle is being fought, in a sentence or two.
+func briefing(id: String) -> String:
+	var t: Dictionary = territory(id)
+	var place: String = str(t.get("about", ""))
+	if owner[id] == 0:
+		if threatened != id:
+			return place
+		if taken_on.has(id):
+			return "You took %s on day %d and they want it back. Hold until the attack is spent." % [t["name"], int(taken_on[id])]
+		return "They are coming for %s. Hold until the attack is spent." % t["name"]
+	var kept: Dictionary = gains.get(id, {})
+	if int(kept.get("sectors", 0)) > 0:
+		return "The last attack stopped short, but the ground it won was held. You start from there."
+	if int(kept.get("worn", 0)) > 0:
+		return "The last attack failed, but it cost them men they have not replaced."
+	if id == massing:
+		return "The force gathering to retake %s is here. Break it and that attack is off." % territory(target)["name"]
+	return place
+
+
 ## Called with the result and how long it took. Returns what it decided, if anything: "front won", "front lost" or "won".
-func battle_over(won: bool, seconds: float = 0.0) -> String:
+## `ground` is how many sectors a failed attack got through.
+func battle_over(won: bool, seconds: float = 0.0, ground: int = 0) -> String:
 	if fighting == "":
 		return ""
 	var id: String = fighting
@@ -248,43 +298,149 @@ func battle_over(won: bool, seconds: float = 0.0) -> String:
 		victories += 1
 	if defending:
 		threatened = ""
+		# Either way they have spent what they had gathered.
+		quiet_until = turn + 2
 		if won:
 			supplies += 1
-			_note("%s held. Captured stores: 1 supply." % title)
+			_note("%s held. The attackers left stores behind: 1 supply." % title)
 		else:
 			owner[id] = 1
-			_note("%s was lost." % title)
+			taken_on.erase(id)
+			_note("%s was lost. It can be taken back." % title)
 		return _end_turn()
 	if won:
 		owner[id] = 0
 		supplies += 1
+		taken_on[id] = turn
+		gains.erase(id)
 		_note("%s taken." % title)
 	else:
-		_note("The attack on %s failed." % title)
+		_keep_gains(id, ground)
 	if _decided() != "":
 		return _settle()
-	_enemy_move()
+	if won:
+		_tell_story()
+	_enemy_move(id, won)
 	if threatened == "":
 		return _end_turn()
 	save_file()
 	return ""
 
 
-## The enemy strikes back along the border, more readily as the front goes on.
-func _enemy_move() -> void:
-	if rng.randf() > minf(0.18 + 0.03 * float(turn), 0.42):
+## A failed attack is not wasted: ground stays taken, short of the last sector, and the garrison is weaker.
+func _keep_gains(id: String, ground: int) -> void:
+	var kept: Dictionary = gains.get(id, {"sectors": 0, "worn": 0})
+	var before: int = int(kept["sectors"])
+	kept["sectors"] = maxi(before, ground)
+	kept["worn"] = mini(int(kept["worn"]) + 1, 3)
+	gains[id] = kept
+	var title: String = territory(id)["name"]
+	if kept["sectors"] > 0:
+		_note("The attack on %s stopped short, but the ground it won is ours. The next one starts from there." % title)
+	else:
+		_note("The attack on %s was thrown back, at a price to them too." % title)
+
+
+## Events of the front, told as more of it is taken.
+func _tell_story() -> void:
+	var beats: Array = here().get("beats", [])
+	while told < beats.size() and held(0) >= int(beats[told][0]):
+		if beats[told].size() > 2:
+			_page([beats[told][1], beats[told][2]])
+		else:
+			_note(str(beats[told][1]))
+		told += 1
+
+
+## Adds a page to the story, to be shown on the way back to the map.
+func _page(page: Array) -> void:
+	if page.size() < 2:
 		return
+	for old in pages:
+		if old[0] == page[0]:
+			return
+	pages.append([str(page[0]), str(page[1])])
+	unread += 1
+
+
+## The next page nobody has read yet, or an empty list.
+func next_page() -> Array:
+	if unread <= 0:
+		return []
+	unread -= 1
+	var page: Array = pages[pages.size() - 1 - unread]
+	save_file()
+	return page
+
+
+## How far into the war this is, from 0 on the first front to 1 on the last. The enemy gets better all the way.
+func depth() -> float:
+	return clampf(float(front) / maxf(1.0, float(data["fronts"].size() - 1)), 0.0, 1.0)
+
+
+## What most needs doing: break up a force that is gathering, finish an attack that stopped short, take the headquarters,
+## or failing that the nearest place to the way there.
+func suggestion() -> String:
+	if massing != "" and can_attack(massing):
+		return massing
+	var goal: String = here()["enemy_home"]
+	if can_attack(goal):
+		return goal
+	var best: String = ""
+	var least: float = 1.0e9
+	var home: Dictionary = territory(goal)
+	for id in owner:
+		if not can_attack(id):
+			continue
+		var t: Dictionary = territory(id)
+		var far: float = Vector2(float(t["x"]) - float(home["x"]), float(t["y"]) - float(home["y"])).length() - (0.6 if gains.has(id) else 0.0)
+		if far < least:
+			least = far
+			best = id
+	return best
+
+
+## The enemy answers a defeat, never our own failed attack. First a force gathers next to a place they want back, and
+## scouts see it. It strikes after our next victory, unless that broke it up.
+func _enemy_move(fought: String, won: bool) -> void:
+	if target != "" and not won:
+		# One thing at a time: they are not ready before we have won something again.
+		_note("The force at %s is still gathering. %s is what it wants." % [territory(massing)["name"], territory(target)["name"]])
+		return
+	if target != "":
+		var goal: String = target
+		var from: String = massing
+		target = ""
+		massing = ""
+		if fought == from:
+			quiet_until = turn + 2
+			_note("The force meant for %s was broken up at %s." % [territory(goal)["name"], territory(from)["name"]])
+		elif owner[goal] == 0 and owner[from] == 1:
+			threatened = goal
+			_note("The attack from %s has come. %s must be held." % [territory(from)["name"], territory(goal)["name"]])
+		return
+	if not won or turn < quiet_until or held(0) < 3 or rng.randf() > minf(0.5 + 0.04 * float(turn), 0.8):
+		return
+	# What they lost last, if they can still reach it.
 	var open: Array = []
 	for id in owner:
-		if owner[id] == 0 and _borders(id, 1):
+		if owner[id] == 0 and id != here()["home"] and not _gathering_places(id).is_empty():
 			open.append(id)
-	# They go for our base only when nothing else is within reach.
-	if open.size() > 1:
-		open.erase(here()["home"])
 	if open.is_empty():
 		return
-	threatened = open[rng.randi_range(0, open.size() - 1)]
-	_note("The enemy is attacking %s." % territory(threatened)["name"])
+	target = fought if open.has(fought) else open[rng.randi_range(0, open.size() - 1)]
+	var places: Array = _gathering_places(target)
+	massing = places[rng.randi_range(0, places.size() - 1)]
+	_note("Scouts report a force gathering at %s to retake %s. Hit it first, or be ready to defend." % [territory(massing)["name"], territory(target)["name"]])
+
+
+## Enemy ground next to one of ours from which it could be attacked, and which we could attack ourselves.
+func _gathering_places(id: String) -> Array:
+	var out: Array = []
+	for other in territory(id)["links"]:
+		if owner[other] == 1 and not locked(other):
+			out.append(other)
+	return out
 
 
 ## Leaves the defence to whoever is there. Riskier than fighting it, but quicker.
@@ -293,10 +449,12 @@ func leave_to_garrison() -> String:
 		return ""
 	var id: String = threatened
 	threatened = ""
+	quiet_until = turn + 3
 	if rng.randf() < GARRISON_ODDS:
 		_note("The garrison of %s held on." % territory(id)["name"])
 	else:
 		owner[id] = 1
+		taken_on.erase(id)
 		_note("%s fell to the enemy." % territory(id)["name"])
 	return _end_turn()
 
@@ -307,7 +465,7 @@ func _end_turn() -> String:
 	turn += 1
 	var gain: int = income()
 	supplies += gain
-	_note("Turn %d. %d supplies arrive." % [turn, gain])
+	_note("Day %d. %d supplies arrive." % [turn, gain])
 	save_file()
 	return ""
 
@@ -328,7 +486,7 @@ func _settle() -> String:
 		supplies = maxi(supplies, 4)
 		_note("Our base fell and the army was thrown back. The front begins again.")
 	else:
-		_note(str(here().get("outro", "")))
+		_page(["%s: the end" % here()["name"], str(here().get("outro", ""))])
 		if front >= data["fronts"].size() - 1:
 			won_war = true
 			result = "won"
@@ -337,6 +495,24 @@ func _settle() -> String:
 			_open_front(front + 1)
 	save_file()
 	return result
+
+
+## A war begun before the story was written down: tells it up to where the war has got.
+func _catch_up() -> void:
+	pages = []
+	unread = 0
+	var now: int = front
+	for i in range(now + 1):
+		front = i
+		_page(here().get("intro_page", []))
+		if i < now:
+			for beat in here().get("beats", []):
+				_page([beat[1], beat[2]] if beat.size() > 2 else [])
+			_page(["%s: the end" % here()["name"], str(here().get("outro", ""))])
+			unread = 0
+	front = now
+	told = 0
+	_tell_story()
 
 
 func _note(text: String) -> void:
@@ -353,7 +529,8 @@ func save_file() -> void:
 	var file: FileAccess = FileAccess.open(save_path(), FileAccess.WRITE)
 	if file != null:
 		file.store_string(JSON.stringify({"front": front, "owner": owner, "fleet": fleet, "perks": perks, "supplies": supplies, "reserves": reserves, "turn": turn, "difficulty": difficulty,
-			"threatened": threatened, "won": won_war, "battles": battles, "victories": victories, "played": played, "log": news}))
+			"threatened": threatened, "won": won_war, "battles": battles, "victories": victories, "played": played, "log": news,
+			"gains": gains, "target": target, "massing": massing, "quiet": quiet_until, "taken_on": taken_on, "told": told, "pages": pages, "unread": unread}))
 		file.close()
 
 
@@ -376,6 +553,23 @@ func load_file() -> bool:
 	threatened = str(parsed.get("threatened", ""))
 	if not owner.has(threatened):
 		threatened = ""
+	if threatened == here()["home"] and held(0) < 3:
+		# Saved by an older version, in which a failed first attack brought the enemy to the door.
+		threatened = ""
+	gains = parsed.get("gains", {})
+	taken_on = parsed.get("taken_on", {})
+	target = str(parsed.get("target", ""))
+	massing = str(parsed.get("massing", ""))
+	if not owner.has(target) or not owner.has(massing):
+		target = ""
+		massing = ""
+	quiet_until = int(parsed.get("quiet", turn + 2))
+	told = int(parsed.get("told", 0))
+	if parsed.has("pages"):
+		pages = parsed["pages"]
+		unread = clampi(int(parsed.get("unread", 0)), 0, pages.size())
+	else:
+		_catch_up()
 	won_war = bool(parsed.get("won", false))
 	battles = int(parsed.get("battles", 0))
 	victories = int(parsed.get("victories", 0))

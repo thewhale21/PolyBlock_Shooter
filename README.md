@@ -16,12 +16,13 @@ To edit, open `project.godot` in Godot.
 - **Maps:** Harrow Valley, Saltpan Airfield, Cinder Coast, Frost Pass, Ironworks, Larkspur Delta, Thornwood, Karst Citadel
 - **Modes:** Conquest, Breakthrough, Hold the Line, Team Deathmatch, Point Defence, Assault, Sandbox
 - **Training:** seventeen short lessons on a quiet practice ground, from the main menu
-- **Campaign:** five fronts of twelve territories. Win battles to take ground, spend what you earn on vehicles, reserves and lasting upgrades, and break each front's headquarters to reach the next. Losing a base costs you that front, never the whole war
+- **Campaign:** five chapters of twelve territories, with a story told as you go. A failed attack keeps the ground it won. The enemy only strikes back after a defeat, and scouts warn you first. The enemy gets better with every chapter
 - **Classes:** assault, medic, engineer and recon, each with weapons, sights, attachments and paint to unlock
 - **Map editor:** lay out your own battlefield from the main menu, then save and play it
 - **Vehicles:** scout car, truck, carrier, tank, flak gun, gunship, transport helicopter, fighter, strike plane, landing boat, patrol boat
 - **Soldiers with their own ideas:** most play the objective, but some hunt for kills, sneak round the back, sit on a hill with a rifle, charge straight in or hang back. The death camera tells you which kind got you
 - **The AI page** of the setup screen: skill, how accurately each side shoots, how vehicle crews drive, and the mix of play styles
+- **Attachments:** a sight, muzzle, underbarrel and magazine for every main weapon, chosen on the deploy screen and unlocked by level
 - **Your squad:** six soldiers who follow you, ride with you and take orders
 - **Conditions:** day, dusk or night, with clear sky, overcast, fog, rain, storm or snow. The AI sees less in the dark and in bad weather
 - **Destruction:** walls, crates, sandbags and trees break, and buildings collapse when enough walls are gone. Shells punch holes in walls, bombs leave craters, and six bridges, at Frost Pass and Larkspur Delta, can be brought down
@@ -37,7 +38,7 @@ using it, you take over from the AI driver wherever it is.
 battle with you defending. A side close to losing gets one last push, with heavy bombers and extra armour.
 
 **Medics:** a fallen soldier can be revived for a short while. AI medics come for you too, so wait rather than redeploy
-if the screen says one is coming. Playing as a medic, press E beside a fallen friend. F throws a medic bag that heals everyone near it, you included.
+if the screen says one is coming. Playing as a medic, press E beside a fallen friend. 3 takes out a medic bag and the left mouse button throws it: it heals everyone near it, you included.
 
 **After you die:** a camera shows who got you. Then deploy at a base, an objective, a vehicle, a squad mate or your own beacon.
 
@@ -55,13 +56,14 @@ In Sandbox, press Esc on foot to place any vehicle in front of you.
 | Space, facing something | Vault, climb on, or go through a window |
 | Alt with A or D | Lean around a corner |
 | Mouse, left / right button | Look, fire / aim |
-| R, G, V | Reload, throw grenade, melee |
-| F | Use your gear, which depends on your class: throw a medic or ammo bag, or use mines, repair kit, motion sensor or beacon |
+| R, F | Reload, melee |
+| G, then left mouse | Take out a grenade, then throw it. Right mouse or a weapon key puts it away |
+| 3, then left mouse | Take out your class's gear, then use it: medic or ammo bag, mines, repair kit, motion sensor or beacon |
 | Q, tapped | Spot enemies near the crosshair, for your whole side |
 | Q, tapped on an objective | Send your squad to attack it, or to hold it if it is yours |
 | Q, held | Command wheel: move the mouse to choose, let go to give the order |
 | M, L | Full map, lamp |
-| 1 2 3 or wheel | Primary, pistol, rocket launcher if carried |
+| 1, 2, 4 or wheel | Primary, pistol, rocket launcher if carried |
 | E, X | Enter or leave a vehicle, change seat |
 | Tab, K, Esc, F3 | Scores, redeploy, pause, performance |
 

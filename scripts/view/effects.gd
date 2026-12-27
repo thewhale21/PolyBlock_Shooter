@@ -67,23 +67,7 @@ func setup(owner_battle: Battle) -> void:
 	disc.tube(Vector3(0, 0.07, 0), Vector3(0, 0.10, 0), 0.10, 0.09, 10, Color(0.15, 0.15, 0.14))
 	mines = _layer(disc.build(), Gadgets.MAX_MINES + 6, false, "")
 	for kind in ["medic", "ammo"]:
-		var cloth: Color = Color(0.62, 0.16, 0.13) if kind == "medic" else Color(0.31, 0.34, 0.20)
-		var mark: Color = Color(0.93, 0.92, 0.88) if kind == "medic" else Color(0.80, 0.64, 0.26)
-		var sack: MeshKit = MeshKit.new()
-		sack.mat = MeshKit.Mat.PAINT
-		sack.tag = -1.0
-		sack.bevel_box(Vector3(0.0, 0.17, 0.0), Vector3(0.56, 0.34, 0.36), 0.05, cloth)
-		sack.box(Vector3(0.0, 0.36, 0.0), Vector3(0.22, 0.05, 0.05), Color(0.13, 0.13, 0.12))
-		if kind == "medic":
-			# A white cross on the top and both sides.
-			for z in [-0.182, 0.182]:
-				sack.box(Vector3(0.0, 0.17, z), Vector3(0.20, 0.06, 0.012), mark)
-				sack.box(Vector3(0.0, 0.17, z), Vector3(0.06, 0.20, 0.012), mark)
-		else:
-			for x in [-0.14, 0.0, 0.14]:
-				sack.box(Vector3(x, 0.17, 0.182), Vector3(0.05, 0.17, 0.012), mark)
-				sack.box(Vector3(x, 0.17, -0.182), Vector3(0.05, 0.17, 0.012), mark)
-		bag_layers[kind] = _layer(sack.build(), Gadgets.MAX_BAGS, false, "")
+		bag_layers[kind] = _layer(sack(kind).build(), Gadgets.MAX_BAGS, false, "")
 	for i in range(4):
 		var lamp: OmniLight3D = OmniLight3D.new()
 		lamp.shadow_enabled = false
@@ -98,6 +82,27 @@ func setup(owner_battle: Battle) -> void:
 	battle.vehicles.destroyed.connect(_on_destroyed)
 	battle.destruction.box_broken.connect(_on_box_broken)
 	battle.destruction.group_collapsed.connect(_on_collapsed)
+
+
+## A medic or ammo bag, standing on the ground. Also what the player holds before throwing one.
+static func sack(kind: String) -> MeshKit:
+	var cloth: Color = Color(0.62, 0.16, 0.13) if kind == "medic" else Color(0.31, 0.34, 0.20)
+	var mark: Color = Color(0.93, 0.92, 0.88) if kind == "medic" else Color(0.80, 0.64, 0.26)
+	var bag: MeshKit = MeshKit.new()
+	bag.mat = MeshKit.Mat.PAINT
+	bag.tag = -1.0
+	bag.bevel_box(Vector3(0.0, 0.17, 0.0), Vector3(0.56, 0.34, 0.36), 0.05, cloth)
+	bag.box(Vector3(0.0, 0.36, 0.0), Vector3(0.22, 0.05, 0.05), Color(0.13, 0.13, 0.12))
+	if kind == "medic":
+		# A white cross on the top and both sides.
+		for z in [-0.182, 0.182]:
+			bag.box(Vector3(0.0, 0.17, z), Vector3(0.20, 0.06, 0.012), mark)
+			bag.box(Vector3(0.0, 0.17, z), Vector3(0.06, 0.20, 0.012), mark)
+	else:
+		for x in [-0.14, 0.0, 0.14]:
+			bag.box(Vector3(x, 0.17, 0.182), Vector3(0.05, 0.17, 0.012), mark)
+			bag.box(Vector3(x, 0.17, -0.182), Vector3(0.05, 0.17, 0.012), mark)
+	return bag
 
 
 ## Called at the start and whenever the settings change.

@@ -971,7 +971,7 @@ func _cover_side(box: Dictionary, length: float, depth: float, along: Vector3, n
 	var n: int = maxi(1, int(length / 1.8))
 	for i in range(n):
 		var t: float = (float(i) + 0.5) / float(n) * length - length * 0.5
-		for gap in [0.7, 1.1, 1.5]:
+		for gap in [0.7, 1.1, 1.5, 1.9]:
 			var p: Vector3 = box["c"] + along * t + normal * (depth + gap)
 			if nav.is_blocked(p.x, p.z):
 				continue

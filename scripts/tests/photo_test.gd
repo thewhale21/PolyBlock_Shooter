@@ -155,7 +155,8 @@ func _signals(map_id: String) -> void:
 func _extras(map_id: String) -> void:
 	player.loadout = Progress.kit("assault")
 	player.loadout["sights"] = "scope"
-	player.loadout["extras"] = "grip"
+	player.loadout["muzzles"] = "brake"
+	player.loadout["unders"] = "grip"
 	player.loadout["camos"] = "woodland"
 	var spot: Vector2 = battle.map.nav.nearest_free(12.0, 70.0)
 	player.deploy(battle.map.ground(spot.x, spot.y), "ar")
@@ -180,6 +181,9 @@ func _extras(map_id: String) -> void:
 	var screen: CampaignScreen = CampaignScreen.new()
 	panel.add_child(screen)
 	screen.setup(war)
+	await _wait(0.2)
+	await _shoot(map_id + "_x4_story")
+	screen._on_page_read()
 	await _wait(0.2)
 	await _shoot(map_id + "_x4_campaign")
 	screen.queue_free()

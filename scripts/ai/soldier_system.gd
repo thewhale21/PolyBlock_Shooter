@@ -447,7 +447,7 @@ func _kill(s: Soldier, attacker: Soldier, label: String, headshot: bool, shove: 
 	s.clear_path()
 	s.target = null
 	s.target_visible = false
-	s.respawn_at = battle.now + battle.config.respawn_delay + battle.rng.randf() * 3.0
+	s.respawn_at = battle.now + battle.config.respawn_delay + battle.rng.randf() * 3.0 + battle.rules.mode.respawn_extra(s.team)
 	if attacker != s and attacker.team != s.team:
 		attacker.kills += 1
 	killed.emit(s, attacker, label, headshot, shove)

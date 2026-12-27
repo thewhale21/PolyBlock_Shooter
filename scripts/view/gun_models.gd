@@ -57,30 +57,125 @@ static func _lens(kit: MeshKit, worn: bool) -> void:
 
 
 ## Fits a sight and an attachment to a finished body.
-static func dress(kit: MeshKit, shape: String, optic: String, extra: String) -> void:
+## How high the line of sight is above the grip. Sights that are clamped on stand clear of a low receiver.
+static func sight_height(shape: String, optic: String) -> float:
+	var own: float = SPECS[shape]["sight"]
+	return own if optic == "" or optic == "iron" or shape == "launcher" else maxf(own, 0.090)
+
+
+## Whether a sight takes the place of the scope that a sniper rifle comes with.
+static func replaces_scope(optic: String) -> bool:
+	return optic == "dot" or optic == "iron" or optic == "reflex" or optic == "holo" or optic == "prism"
+
+
+static func dress(kit: MeshKit, shape: String, fit: Dictionary) -> void:
+	if shape == "launcher":
+		return
 	var spec: Dictionary = SPECS[shape]
 	var end: float = spec["muzzle"]
-	if optic == "scope" and shape != "sniper" and shape != "launcher":
-		var y: float = spec["sight"]
+	_sight(kit, shape, str(fit.get("sights", "")), end)
+	var tip: Vector3 = Vector3(0, 0.026, end)
+	var barrel: String = str(fit.get("muzzles", ""))
+	_metal(kit, false)
+	if barrel == "quiet":
+		kit.tube(tip + Vector3(0, 0, 0.02), tip + Vector3(0, 0, -0.15), 0.021, 0.021, 12, BLACK.lightened(0.03))
+	elif barrel == "long":
+		kit.tube(tip + Vector3(0, 0, 0.01), tip + Vector3(0, 0, -0.11), 0.012, 0.011, 10, STEEL)
+	elif barrel == "short":
+		kit.tube(tip + Vector3(0, 0, 0.07), tip + Vector3(0, 0, -0.004), 0.0205, 0.0230, 10, STEEL.darkened(0.2))
+	elif barrel == "brake":
+		kit.bevel_box(tip + Vector3(0, 0, -0.030), Vector3(0.044, 0.034, 0.075), 0.006, STEEL)
+		for z in [-0.012, -0.034, -0.056]:
+			kit.box(tip + Vector3(0, 0, z), Vector3(0.050, 0.018, 0.009), BLACK.darkened(0.5))
+	elif barrel == "comp":
+		kit.tube(tip + Vector3(0, 0, 0.012), tip + Vector3(0, 0, -0.060), 0.019, 0.019, 10, STEEL)
+		for z in [-0.012, -0.030, -0.048]:
+			kit.box(tip + Vector3(0, 0.017, z), Vector3(0.016, 0.008, 0.008), BLACK.darkened(0.5))
+	var hold: float = spec["hold"]
+	var under: String = str(fit.get("unders", ""))
+	_grip(kit, false)
+	if shape != "pistol":
+		if under == "grip":
+			kit.bevel_box(Vector3(0, -0.050, hold + 0.02), Vector3(0.026, 0.085, 0.034), 0.008, BLACK)
+		elif under == "angled":
+			var keep: Transform3D = kit.frame
+			kit.frame = keep * Transform3D(Basis(Vector3.RIGHT, 0.42), Vector3(0, -0.026, hold - 0.005))
+			kit.bevel_box(Vector3(0, 0, 0), Vector3(0.028, 0.030, 0.115), 0.008, BLACK)
+			kit.frame = keep
+		elif under == "bipod":
+			_metal(kit, false)
+			kit.bevel_box(Vector3(0, -0.018, hold - 0.045), Vector3(0.034, 0.016, 0.034), 0.004, STEEL)
+			for x in [-0.017, 0.017]:
+				kit.tube(Vector3(x, -0.022, hold - 0.05), Vector3(x * 1.7, -0.040, hold + 0.15), 0.0065, 0.0055, 7, BLACK)
+				kit.dome(Vector3(x * 1.7, -0.040, hold + 0.152), Vector3(0.010, 0.010, 0.010), 7, 4, BLACK.lightened(0.05))
+		elif under == "laser":
+			kit.bevel_box(Vector3(0.036, 0.022, hold - 0.03), Vector3(0.022, 0.026, 0.070), 0.005, BLACK.lightened(0.04))
+			_lens(kit, false)
+			kit.tube(Vector3(0.036, 0.022, hold - 0.0645), Vector3(0.036, 0.022, hold - 0.0685), 0.007, 0.007, 8, Color(0.9, 0.12, 0.08))
+	var clip: String = str(fit.get("clips", ""))
+	var seat: Vector3 = spec["mag"]
+	_grip(kit, false)
+	if clip == "mag":
+		kit.bevel_box(seat + Vector3(0, -0.150 if shape != "sniper" else -0.090, -0.022), Vector3(0.030, 0.045, 0.066), 0.006, BLACK.lightened(0.08))
+	elif clip == "drum" and shape != "pistol":
+		kit.tube(seat + Vector3(-0.030, -0.095, -0.010), seat + Vector3(0.030, -0.095, -0.010), 0.068, 0.068, 16, BLACK.lightened(0.07))
+		_metal(kit, false)
+		kit.tube(seat + Vector3(-0.033, -0.095, -0.010), seat + Vector3(0.033, -0.095, -0.010), 0.020, 0.020, 10, STEEL)
+	elif clip == "fast":
+		kit.bevel_box(seat + Vector3(0, -0.160 if shape != "sniper" else -0.095, -0.020), Vector3(0.030, 0.020, 0.070), 0.005, Color(0.72, 0.42, 0.12))
+
+
+static func _sight(kit: MeshKit, shape: String, optic: String, end: float) -> void:
+	var y: float = sight_height(shape, optic)
+	if optic == "" or (shape == "sniper" and not replaces_scope(optic)):
+		return
+	if shape == "shotgun" or shape == "pistol" or shape == "sniper":
+		# Nothing to clamp to, so a short rail goes on first.
+		if optic != "iron":
+			_metal(kit, false)
+			kit.bevel_box(Vector3(0, (0.050 + y - 0.036) * 0.5, -0.050), Vector3(0.022, y - 0.036 - 0.050 + 0.012, 0.085), 0.003, BLACK)
+	if optic == "dot":
+		_red_dot(kit, false, -0.045, y)
+	elif optic == "iron":
+		if shape == "ar" or shape == "smg" or shape == "sniper":
+			_iron_sights(kit, end + 0.13, 0.015, 0.055 if shape != "sniper" else 0.040, y)
+	elif optic == "reflex":
+		# A single pane in a thin frame.
+		_metal(kit, false)
+		kit.bevel_box(Vector3(0, y - 0.028, -0.030), Vector3(0.046, 0.014, 0.062), 0.004, BLACK)
+		for x in [-0.021, 0.021]:
+			kit.box(Vector3(x, y - 0.002, -0.052), Vector3(0.0035, 0.044, 0.005), BLACK)
+		kit.box(Vector3(0, y + 0.020, -0.052), Vector3(0.0455, 0.0035, 0.005), BLACK)
+	elif optic == "holo":
+		# A square window under a hood.
+		_metal(kit, false)
+		kit.bevel_box(Vector3(0, y - 0.034, -0.040), Vector3(0.060, 0.020, 0.095), 0.005, BLACK.lightened(0.03))
+		for x in [-0.027, 0.027]:
+			kit.bevel_box(Vector3(x, y - 0.001, -0.055), Vector3(0.006, 0.056, 0.044), 0.002, BLACK.lightened(0.03))
+		kit.bevel_box(Vector3(0, y + 0.028, -0.055), Vector3(0.060, 0.006, 0.048), 0.002, BLACK.lightened(0.03))
+	elif optic == "prism":
+		# A short fat tube, open enough to see through.
+		_metal(kit, false)
+		kit.bevel_box(Vector3(0, y - 0.034, -0.045), Vector3(0.026, 0.020, 0.060), 0.004, STEEL)
+		for z in [0.0, -0.030, -0.060, -0.090]:
+			var r: float = 0.026
+			for i in range(12):
+				var a: float = float(i) / 12.0 * TAU
+				var b: float = float(i + 1) / 12.0 * TAU
+				kit.tube(Vector3(cos(a) * r, y + sin(a) * r, z), Vector3(cos(b) * r, y + sin(b) * r, z), 0.0050, 0.0050, 5, BLACK)
+		for i in range(24):
+			var a: float = float(i) / 24.0 * TAU
+			kit.tube(Vector3(cos(a) * 0.029, y + sin(a) * 0.029, 0.0), Vector3(cos(a) * 0.029, y + sin(a) * 0.029, -0.090), 0.0050, 0.0050, 6, BLACK.lightened(0.04))
+	else:
+		# A telescopic sight, longer for the stronger one.
+		var more: float = 0.045 if optic == "scope6" else 0.0
 		_metal(kit, false)
 		kit.tube(Vector3(0, y, 0.035), Vector3(0, y, 0.0), 0.0195, 0.0195, 10, BLACK)
-		kit.tube(Vector3(0, y, 0.0), Vector3(0, y, -0.09), 0.0140, 0.0140, 10, BLACK)
-		kit.tube(Vector3(0, y, -0.09), Vector3(0, y, -0.145), 0.0150, 0.0210, 10, BLACK)
+		kit.tube(Vector3(0, y, 0.0), Vector3(0, y, -0.09 - more), 0.0140, 0.0140, 10, BLACK)
+		kit.tube(Vector3(0, y, -0.09 - more), Vector3(0, y, -0.145 - more * 1.5), 0.0150, 0.0210 + more * 0.1, 10, BLACK)
 		kit.bevel_box(Vector3(0, y - 0.026, -0.045), Vector3(0.022, 0.030, 0.060), 0.004, STEEL)
 		_lens(kit, false)
-		kit.tube(Vector3(0, y, -0.1445), Vector3(0, y, -0.1475), 0.0190, 0.0190, 10, Color(0.30, 0.20, 0.10))
-	_grip(kit, false)
-	if extra == "grip" and shape != "pistol" and shape != "launcher":
-		kit.bevel_box(Vector3(0, -0.050, float(spec["hold"]) + 0.02), Vector3(0.026, 0.085, 0.034), 0.008, BLACK)
-	elif extra == "quiet":
-		_metal(kit, false)
-		kit.tube(Vector3(0, 0.026, end + 0.02), Vector3(0, 0.026, end - 0.15), 0.021, 0.021, 12, BLACK.lightened(0.03))
-	elif extra == "long" and shape != "launcher":
-		_metal(kit, false)
-		kit.tube(Vector3(0, 0.026, end + 0.01), Vector3(0, 0.026, end - 0.11), 0.012, 0.011, 10, STEEL)
-	elif extra == "mag" and shape != "launcher":
-		var seat: Vector3 = spec["mag"]
-		kit.bevel_box(seat + Vector3(0, -0.150 if shape != "sniper" else -0.090, -0.022), Vector3(0.030, 0.045, 0.066), 0.006, BLACK.lightened(0.08))
+		kit.tube(Vector3(0, y, -0.1445 - more * 1.5), Vector3(0, y, -0.1475 - more * 1.5), 0.0190, 0.0190, 10, Color(0.30, 0.20, 0.10))
 
 
 ## Paints over the plain metal and polymer in patches of three colours. Wood and glass are left alone.
@@ -164,14 +259,15 @@ static func body(kit: MeshKit, shape: String, worn: bool, optic: String = "") ->
 	elif shape == "sniper":
 		kit.tube(Vector3(0, 0.026, end + 0.09), Vector3(0, 0.026, end), 0.021, 0.021, n, BLACK)
 		var y: float = SPECS[shape]["sight"]
-		kit.tube(Vector3(0, y, 0.10), Vector3(0, y, 0.04), 0.021, 0.021, n, BLACK)
-		kit.tube(Vector3(0, y, 0.04), Vector3(0, y, -0.13), 0.0145, 0.0145, n, BLACK)
-		kit.tube(Vector3(0, y, -0.13), Vector3(0, y, -0.23), 0.0165, 0.0260, n, BLACK)
-		kit.tube(Vector3(0, y, -0.05), Vector3(0, y + 0.032, -0.05), 0.010, 0.010, 6, BLACK)
-		for z in [0.0, -0.10]:
-			kit.bevel_box(Vector3(0, y - 0.030, z), Vector3(0.022, 0.034, 0.022), 0.004, STEEL)
-		_lens(kit, worn)
-		kit.tube(Vector3(0, y, -0.2285), Vector3(0, y, -0.2320), 0.0235, 0.0235, n, Color(0.25, 0.18, 0.35))
+		if not replaces_scope(optic):
+			kit.tube(Vector3(0, y, 0.10), Vector3(0, y, 0.04), 0.021, 0.021, n, BLACK)
+			kit.tube(Vector3(0, y, 0.04), Vector3(0, y, -0.13), 0.0145, 0.0145, n, BLACK)
+			kit.tube(Vector3(0, y, -0.13), Vector3(0, y, -0.23), 0.0165, 0.0260, n, BLACK)
+			kit.tube(Vector3(0, y, -0.05), Vector3(0, y + 0.032, -0.05), 0.010, 0.010, 6, BLACK)
+			for z in [0.0, -0.10]:
+				kit.bevel_box(Vector3(0, y - 0.030, z), Vector3(0.022, 0.034, 0.022), 0.004, STEEL)
+			_lens(kit, worn)
+			kit.tube(Vector3(0, y, -0.2285), Vector3(0, y, -0.2320), 0.0235, 0.0235, n, Color(0.25, 0.18, 0.35))
 		_metal(kit, worn)
 		_legs(kit, fore_end + 0.04, 0.20)
 	else:
@@ -181,7 +277,8 @@ static func body(kit: MeshKit, shape: String, worn: bool, optic: String = "") ->
 				kit.tube(Vector3(0, 0.026, z), Vector3(0, 0.026, z - 0.03), 0.026, 0.026, n, STEEL)
 		kit.bevel_box(Vector3(0, 0.064, -0.09), Vector3(bulk * 0.9, 0.022, 0.20), 0.006, STEEL)
 		kit.tube(Vector3(0.03, 0.05, -0.26), Vector3(0.03, 0.115, -0.30), 0.007, 0.007, 5, BLACK)
-		_iron_sights(kit, end + 0.12, 0.02, 0.026, float(SPECS[shape]["sight"]))
+		if optic == "" or optic == "iron":
+			_iron_sights(kit, end + 0.12, 0.02, 0.026, float(SPECS[shape]["sight"]))
 		_legs(kit, fore_end - 0.02, 0.24)
 
 

@@ -55,6 +55,12 @@ var ticket_share: Array = [1.0, 1.0]
 var capture_pace: float = 1.0
 ## Seconds after a sector falls before the next one can be attacked, for the defenders to fall back and dig in.
 var regroup: float = 0.0
+## Sectors, or objectives in an assault, that the attackers already hold. Used by the campaign.
+var foothold: int = 0
+## What is at stake, shown at the start of a campaign battle: a title and a sentence.
+var briefing: Array = []
+## How much more slowly defenders come back at their last objective: 1 in full, 0 not at all.
+var last_stand_ease: float = 1.0
 ## Things won in the campaign that help the player's side: "mortars", "workshops", "scouts".
 var perks: Array = []
 ## A side whose soldiers stand still, for training. -1 for neither.

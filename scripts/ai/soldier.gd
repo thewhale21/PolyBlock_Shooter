@@ -225,3 +225,8 @@ const NAMES: Array = ["Abara", "Aldous", "Amsel", "Baptiste", "Barros", "Bellamy
 
 func title() -> String:
 	return "You" if is_player else role + " " + NAMES[(id * 23 + 5) % NAMES.size()]
+
+
+## Being shot at, or was a few seconds ago.
+func under_fire(now: float) -> bool:
+	return now - last_hurt < 5.0 or now - last_shot_at < 5.0 or suppression > 0.3 or (vehicle != null and now - vehicle.last_hit_at < 5.0)

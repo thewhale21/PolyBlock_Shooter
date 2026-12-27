@@ -96,6 +96,21 @@ func is_friendly(p: CapturePoint, team: int) -> bool:
 	return p.team == team and p.enemies_of(team) == 0
 
 
+## The side that takes ground quickly once it has cleared it, or -1.
+func clearing_side() -> int:
+	return -1
+
+
+## Extra seconds before a team's dead come back.
+func respawn_extra(_team: int) -> float:
+	return 0.0
+
+
+## How far an attack got, in whole sectors, for the campaign.
+func ground_taken() -> int:
+	return 0
+
+
 ## Whether an objective still matters to a team's planning.
 func in_play(_p: CapturePoint, _team: int) -> bool:
 	return true

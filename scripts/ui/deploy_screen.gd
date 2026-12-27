@@ -7,7 +7,7 @@ signal vehicle_requested(v: Vehicle, primary: String)
 signal seat_requested(v: Vehicle, seat: int, primary: String)
 
 var battle: Battle
-## One menu per part of the kit: guns, sidearms, sights, extras, camos, gear, grenades.
+## One menu per part of the kit: the gun, what is fitted to it, and the rest.
 var menus: Dictionary = {}
 var tabs: Array[Button] = []
 var details: Label
@@ -46,17 +46,23 @@ func setup(owner_battle: Battle) -> void:
 	about_job = _small(box)
 	standing = UiKit.label("", 14, Color(0.75, 0.92, 0.72))
 	box.add_child(standing)
-	for key in ["guns", "sidearms", "sights", "extras", "camos", "gear", "grenades"]:
+	var pairs: GridContainer = GridContainer.new()
+	pairs.columns = 2
+	for key in ["guns", "sidearms", "gear", "sights", "muzzles", "unders", "clips", "camos", "grenades"]:
 		var m: OptionButton = OptionButton.new()
-		m.add_theme_font_size_override("font_size", 15)
+		m.add_theme_font_size_override("font_size", 15 if key == "guns" else 13)
 		m.clip_text = true
-		m.custom_minimum_size = Vector2(300.0, 0.0)
+		m.custom_minimum_size = Vector2(340.0 if key == "guns" else 168.0, 0.0)
 		m.item_selected.connect(_on_pick.bind(key))
-		box.add_child(m)
+		if key == "guns":
+			box.add_child(m)
+		else:
+			pairs.add_child(m)
 		menus[key] = m
 		if key == "guns":
 			details = UiKit.label("", 13, Color(0.78, 0.80, 0.76))
 			box.add_child(details)
+			box.add_child(pairs)
 	about_gear = _small(box)
 	_on_class(Progress.current)
 	_add_rides()
@@ -120,7 +126,7 @@ func _on_pick(index: int, key: String) -> void:
 func _describe() -> void:
 	var id: String = Progress.current
 	var kit: Dictionary = Progress.kit(id)
-	var w: WeaponDef = battle.arsenal.weapons[kit["guns"]].fitted(kit["sights"], kit["extras"])
+	var w: WeaponDef = battle.arsenal.weapons[kit["guns"]].fitted(kit)
 	details.text = "%s\nDamage %d%s   %d rounds/min\nMagazine %d   Reload %.1f s   To %d m" % [w.category, int(w.damage), " x %d" % w.pellets if w.pellets > 1 else "", int(60.0 / w.interval), w.mag, w.reload, int(w.effective_range)]
 	for g in Gadgets.GEAR:
 		if g["id"] == kit["gear"]:
@@ -166,8 +172,10 @@ func _update_mates(ready_now: bool, camera: Camera3D) -> void:
 		b.visible = _can_join(s) and not camera.is_position_behind(s.pos)
 		if not b.visible:
 			continue
-		b.disabled = not ready_now
-		b.text = s.title() if s.vehicle == null else s.vehicle.def.title
+		var hot: bool = s.under_fire(battle.now)
+		b.disabled = not ready_now or hot
+		b.text = (s.title() if s.vehicle == null else s.vehicle.def.title) + ("   under fire" if hot else "")
+		b.modulate = Color(1.0, 0.55, 0.45) if hot else Color(0.65, 1.0, 0.70)
 		# Fan the names out, since squads bunch up.
 		b.position = camera.unproject_position(s.pos) + Vector2(24.0, (float(i) - 2.0) * 30.0)
 
@@ -175,7 +183,7 @@ func _update_mates(ready_now: bool, camera: Camera3D) -> void:
 func _on_mate(index: int) -> void:
 	var p: Soldier = battle.soldiers.player
 	var s: Soldier = battle.leadership.squad.members[index]
-	if battle.now < p.respawn_at or p.alive or not _can_join(s):
+	if battle.now < p.respawn_at or p.alive or not _can_join(s) or s.under_fire(battle.now):
 		return
 	if s.vehicle != null:
 		seat_requested.emit(s.vehicle, _free_seat(s.vehicle), _gun())

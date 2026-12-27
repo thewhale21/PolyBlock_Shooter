@@ -379,15 +379,18 @@ func _on_finished(winner: int, reason: String) -> void:
 	var body: String = "%s.\n\n%s %d tickets, %s %d tickets\nYour kills %d, deaths %d, captures %d\nObjectives changed hands %d times\n\n%s" % [reason, Factions.short_name(0), battle.rules.tickets[0], Factions.short_name(1), battle.rules.tickets[1], s.kills, s.deaths, s.captures, battle.rules.changes, battle.tally.report()]
 	if war != null and war.fighting != "":
 		var finished_front: Dictionary = war.here()
-		var verdict: String = war.battle_over(winner == mine, battle.now)
+		var verdict: String = war.battle_over(winner == mine, battle.now, battle.rules.mode.ground_taken())
 		if verdict == "won":
 			title = "The war is won"
 		elif verdict == "front won":
 			title = "%s: won" % finished_front["name"]
 		elif verdict == "front lost":
 			title = "Thrown back to the start of the front"
+		elif not war.news.is_empty():
+			# What this means for the war comes before the figures.
+			body = "%s\n\n%s" % ["\n".join(war.news.slice(maxi(0, war.news.size() - 3))), body]
 		if verdict == "won" or verdict == "front won":
-			body = "%s\n\n%s" % [str(finished_front.get("outro", "")), body]
+			body = "The front is won. There is news at headquarters.\n\n%s" % body
 		_show_message(title, body, Factions.color(winner), [["Back to the war map", show_campaign]])
 		return
 	if testing_map:

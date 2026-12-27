@@ -516,8 +516,21 @@ func _tour_start(kind: String) -> void:
 		Input.action_press("orders")
 		player._melee()
 		player.soldier.health = 50.0
-		if not battle.gadgets.use(player.soldier):
+		player._put_away()
+		player._take_out("gear")
+		player.grenade_wait = 0.0
+		var ready_to: bool = player.held == "gear" and battle.gadgets.bags.is_empty()
+		player._use_held()
+		if not ready_to or battle.gadgets.bags.is_empty():
 			tour_results.append("medic bag did not work")
+		player._show_gun()
+		player._take_out("grenade")
+		if player.held != "grenade" or player.arms.holding != "frag":
+			tour_results.append("grenade not taken out")
+		player._pick(0)
+		if player.held != "":
+			tour_results.append("grenade not put away")
+		player.trigger_held = false
 		bag_check = true
 		player.soldier.gear = "mines"
 		if not battle.gadgets.use(player.soldier):

@@ -67,6 +67,12 @@ var lamp_on: bool = false
 var reload_stage: int = 0
 var foot: int = 0
 var grenade_wait: float = 0.0
+## What is in the hands instead of a weapon: "", "grenade" or "gear". A click uses it.
+var held: String = ""
+## Counts down after a throw, then the weapon comes back up.
+var empty_hands: float = 0.0
+## The click that threw something must not also fire the weapon that follows it.
+var trigger_held: bool = false
 var prev_position: Vector3 = Vector3.ZERO
 
 ## Vehicle the player could enter right now, for the HUD prompt.
@@ -168,7 +174,7 @@ func _take_kit() -> void:
 	if job["launcher"]:
 		ids.append("launcher")
 	battle.soldiers.give_kit(soldier, ids, int(job["frags"]))
-	var main_gun: WeaponDef = battle.arsenal.weapons[loadout["guns"]].fitted(loadout["sights"], loadout["extras"])
+	var main_gun: WeaponDef = battle.arsenal.weapons[loadout["guns"]].fitted(loadout)
 	if loadout["class"] == "assault":
 		main_gun.reserve = int(float(main_gun.reserve) * 1.5)
 	soldier.weapons[0] = WeaponState.new(main_gun)
@@ -176,7 +182,7 @@ func _take_kit() -> void:
 	soldier.gear = loadout["gear"]
 	soldier.gear_left = _gear_count()
 	smoke_grenades = loadout["smoke"]
-	arms.customise(loadout["guns"], loadout["sights"], loadout["extras"], loadout["camos"])
+	arms.customise(loadout["guns"], loadout)
 
 
 func _gear_count() -> int:
@@ -235,28 +241,80 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("prone"):
 		_lie_down()
 	elif event.is_action_pressed("weapon_1"):
-		_switch(0)
+		_pick(0)
 	elif event.is_action_pressed("weapon_2"):
-		_switch(1)
+		_pick(1)
 	elif event.is_action_pressed("weapon_3"):
-		_switch(2)
+		_pick(2)
 	elif event.is_action_pressed("next_weapon"):
-		_switch(posmod(soldier.weapon_index + 1, soldier.weapons.size()))
+		_cycle(1)
 	elif event.is_action_pressed("reload"):
-		if soldier.weapon().start_reload():
+		if held == "" and soldier.weapon().start_reload():
 			sound.play_ui("click", 0.9, -8.0)
 	elif event.is_action_pressed("grenade"):
-		_throw_grenade()
+		_take_out("grenade")
 	elif event.is_action_pressed("melee"):
 		_melee()
 	elif event.is_action_pressed("gear"):
-		_use_gear()
+		_take_out("gear")
 	elif event is InputEventMouseButton and event.is_pressed():
 		var click: InputEventMouseButton = event
 		if click.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_switch(posmod(soldier.weapon_index - 1, soldier.weapons.size()))
+			_cycle(-1)
 		elif click.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_switch(posmod(soldier.weapon_index + 1, soldier.weapons.size()))
+			_cycle(1)
+
+
+func _pick(index: int) -> void:
+	if index >= soldier.weapons.size():
+		sound.play_ui("dry", 0.8, -10.0)
+		return
+	_put_away()
+	_switch(index)
+
+
+## The next weapon round, or back to the last one when something else is in the hands.
+func _cycle(way: int) -> void:
+	if held != "":
+		_put_away()
+	else:
+		_switch(posmod(soldier.weapon_index + way, soldier.weapons.size()))
+
+
+## Swaps the weapon for a grenade or the class's gear. The same key again puts it back.
+func _take_out(what: String) -> void:
+	if held == what:
+		_put_away()
+		return
+	if soldier.vehicle != null or battle.rules.over or empty_hands > 0.0:
+		return
+	var left: int = soldier.grenades if what == "grenade" else soldier.gear_left
+	if left <= 0 or (what == "gear" and soldier.gear == "launcher"):
+		sound.play_ui("dry", 0.8, -8.0)
+		return
+	soldier.weapon().reload_left = 0.0
+	held = what
+	grenade_wait = maxf(grenade_wait, 0.25)
+	arms.hold(soldier.gear if what == "gear" else ("smoke" if smoke_grenades else "frag"))
+	sound.play_ui("switch", 1.15, -8.0)
+
+
+func _put_away() -> void:
+	if held == "":
+		return
+	soldier.weapon().cooldown = maxf(soldier.weapon().cooldown, 0.3)
+	_show_gun()
+
+
+## A click with something other than a weapon in the hands.
+func _use_held() -> void:
+	if grenade_wait > 0.0 or empty_hands > 0.0:
+		return
+	var done: bool = _throw_grenade() if held == "grenade" else _use_gear()
+	if done:
+		arms.let_go()
+		empty_hands = 0.45
+		trigger_held = true
 
 
 func _switch(index: int) -> void:
@@ -271,6 +329,8 @@ func _switch(index: int) -> void:
 
 
 func _show_gun() -> void:
+	held = ""
+	empty_hands = 0.0
 	arms.show_weapon(soldier.weapon().def.id)
 
 
@@ -381,6 +441,10 @@ func _physics_process(delta: float) -> void:
 	soldier.weapon().tick(delta)
 	grenade_wait = maxf(0.0, grenade_wait - delta)
 	melee_wait = maxf(0.0, melee_wait - delta)
+	if empty_hands > 0.0:
+		empty_hands -= delta
+		if empty_hands <= 0.0:
+			_put_away()
 	if not swimming:
 		_handle_fire(sprinting)
 	_handle_resupply()
@@ -734,6 +798,18 @@ func _ceiling_blocks() -> bool:
 
 func _handle_fire(sprinting: bool) -> void:
 	var w: WeaponState = soldier.weapon()
+	if not Input.is_action_pressed("fire"):
+		trigger_held = false
+	if held != "" and soldier.vehicle != null:
+		_put_away()
+	if held != "" and not wheel_open and has_control():
+		if Input.is_action_just_pressed("aim") and empty_hands <= 0.0:
+			_put_away()
+		elif Input.is_action_just_pressed("fire"):
+			_use_held()
+		return
+	if trigger_held:
+		return
 	if sprinting or not has_control() or melee_wait > 0.35 or wheel_open:
 		return
 	var pressed: bool = Input.is_action_pressed("fire") if w.def.auto else Input.is_action_just_pressed("fire")
@@ -748,12 +824,19 @@ func _handle_fire(sprinting: bool) -> void:
 	var from: Vector3 = global_position + soldier.lean + Vector3(0.0, eye_height, 0.0)
 	battle.soldiers.fire(soldier, from, -aim.z, spread)
 	var strength: float = w.def.recoil * lerpf(1.0, 0.65, ads) * (0.55 if soldier.prone else (0.8 if soldier.crouching else 1.0))
+	if w.def.bipod and _rested():
+		strength *= 0.4
 	kick_target += strength * 0.6
 	look_pitch = clampf(look_pitch + strength * 0.4, -1.5, 1.5)
 	look_yaw += randf_range(-0.4, 0.4) * strength
 	arms.fire(strength)
 	if effects != null:
 		effects.own_shot(arms.muzzle, arms.ejector, camera.global_basis, w.def.blast <= 0.0)
+
+
+## Lying down and still, so that a bipod stands on something.
+func _rested() -> bool:
+	return soldier.prone and Vector2(velocity.x, velocity.z).length() < 0.6
 
 
 func current_spread() -> float:
@@ -764,21 +847,21 @@ func current_spread() -> float:
 	if not is_on_floor():
 		spread *= 2.0
 	elif soldier.prone:
-		spread *= 0.5
+		spread *= 0.25 if def.bipod and _rested() else 0.5
 	elif soldier.crouching:
 		spread *= 0.75
 	return spread + soldier.suppression * 0.006
 
 
-func _throw_grenade() -> void:
+func _throw_grenade() -> bool:
 	if soldier.vehicle != null or soldier.grenades <= 0 or grenade_wait > 0.0 or battle.rules.over:
-		return
+		return false
 	soldier.grenades -= 1
 	grenade_wait = 0.9
 	var aim: Basis = Basis.from_euler(Vector3(look_pitch + 0.12, look_yaw, 0.0))
 	battle.projectiles.throw_grenade(soldier, camera.global_position - aim.z * 0.4, -aim.z * 19.0 + velocity * 0.5, smoke_grenades)
-	arms.toss()
 	sound.play_ui("pin", 1.0, -6.0)
+	return true
 
 
 func _handle_resupply() -> void:
@@ -872,6 +955,7 @@ func _spot() -> void:
 func _melee() -> void:
 	if melee_wait > 0.0 or battle.rules.over:
 		return
+	_put_away()
 	melee_wait = 0.75
 	soldier.weapon().reload_left = 0.0
 	arms.strike()
@@ -894,15 +978,15 @@ func _melee() -> void:
 		shake = maxf(shake, 0.25)
 
 
-func _use_gear() -> void:
+func _use_gear() -> bool:
 	if soldier.vehicle != null or battle.rules.over or soldier.gear == "launcher":
-		return
-	if battle.gadgets.use(soldier):
-		arms.toss()
-		if soldier.gear == "mines":
-			sound.play_ui("mag_in", 0.7, -5.0)
-	else:
+		return false
+	if not battle.gadgets.use(soldier):
 		sound.play_ui("dry", 0.8, -8.0)
+		return false
+	if soldier.gear == "mines":
+		sound.play_ui("mag_in", 0.7, -5.0)
+	return true
 
 
 ## Magazine and bolt sounds, timed to the hands.
@@ -983,8 +1067,8 @@ func _process(delta: float) -> void:
 		_aim_lamp()
 		return
 	var def: WeaponDef = soldier.weapon().def
-	var aiming: bool = Input.is_action_pressed("aim") and soldier.weapon().reload_left <= 0.0
-	ads = move_toward(ads, 1.0 if aiming else 0.0, delta * 6.5)
+	var aiming: bool = Input.is_action_pressed("aim") and soldier.weapon().reload_left <= 0.0 and held == ""
+	ads = move_toward(ads, 1.0 if aiming else 0.0, delta * 6.5 * def.ads_rate)
 	kick_target = lerpf(kick_target, 0.0, minf(1.0, delta * 9.0))
 	kick = lerpf(kick, kick_target, minf(1.0, delta * 28.0))
 	eye_height = lerpf(eye_height, 0.38 if soldier.prone else ((0.72 if slide_left > 0.0 or vault_left > 0.0 else 1.0) if soldier.crouching else 1.62), minf(1.0, delta * 12.0))

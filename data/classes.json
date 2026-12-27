@@ -10,7 +10,9 @@
      "guns": [["sniper", 1], ["dmr", 3], ["carbine", 5], ["bigsniper", 8]], "gear": [["sensor", 1], ["beacon", 4]]}
   ],
   "sidearms": [["pistol", 1], ["autopistol", 3], ["revolver", 6]],
-  "sights": [["", "Standard sight", 1], ["scope", "4x scope", 3]],
-  "extras": [["", "No attachment", 1], ["grip", "Foregrip: less recoil", 2], ["mag", "Long magazine: slower reload", 4], ["long", "Long barrel: more reach", 5], ["quiet", "Suppressor: harder to hear", 6]],
+  "sights": [["", "Standard sight", 1], ["dot", "Red dot: quick to aim", 1], ["iron", "Iron sights: quickest of all", 2], ["reflex", "Green reflex: quick, clear at night", 2], ["scope", "4x scope", 3], ["holo", "Holographic: a little closer", 4], ["prism", "2x prism: for middle distances", 5], ["scope6", "6x scope: slow to aim", 8]],
+  "muzzles": [["", "Bare muzzle", 1], ["brake", "Muzzle brake: less recoil, louder", 2], ["comp", "Compensator: tighter shots", 3], ["short", "Short barrel: handier, less reach", 4], ["long", "Long barrel: more reach", 5], ["quiet", "Suppressor: harder to hear", 6]],
+  "unders": [["", "Nothing under the barrel", 1], ["grip", "Foregrip: less recoil", 2], ["laser", "Laser: better from the hip", 3], ["angled", "Angled grip: quicker to aim", 4], ["bipod", "Bipod: very steady lying down", 5]],
+  "clips": [["", "Standard magazine", 1], ["fast", "Quick magazine: faster reload", 3], ["mag", "Long magazine: slower reload", 4], ["drum", "Drum: twice the rounds, heavy", 7]],
   "camos": [["", "Factory finish", 1], ["woodland", "Woodland", 2], ["sand", "Dry grass", 3], ["snow", "Snowfield", 5], ["night", "Midnight", 7], ["ember", "Ember", 9], ["gold", "Gold", 10]]
 }

@@ -261,12 +261,35 @@ func _draw_crosshair() -> void:
 		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 			draw_line(c + d * gap, c + d * (gap + 8.0), Color(PAPER, 0.9), 2.0)
 	else:
-		draw_circle(c, 1.8, Color(1.0, 0.35, 0.25))
+		_draw_reticle(c, def.reticle)
 	var age: float = clock - hit_time
 	if age < 0.25:
 		var color: Color = Color(1.0, 0.3, 0.2) if hit_lethal else Color.WHITE
 		for v in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			draw_line(c + v * 7.0, c + v * 15.0, Color(color, 1.0 - age * 4.0), 2.5)
+
+
+## What glows in the sight.
+func _draw_reticle(c: Vector2, kind: String) -> void:
+	var red: Color = Color(1.0, 0.28, 0.20)
+	if kind == "reflex":
+		var green: Color = Color(0.35, 1.0, 0.45)
+		draw_circle(c, 2.0, green)
+		draw_arc(c, 11.0, 0.35, PI - 0.35, 20, Color(green, 0.85), 1.6)
+	elif kind == "holo":
+		draw_circle(c, 1.6, red)
+		draw_arc(c, 19.0, 0.0, TAU, 40, Color(red, 0.9), 1.8)
+		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			draw_line(c + d * 19.0, c + d * 25.0, Color(red, 0.9), 1.8)
+	elif kind == "prism":
+		# An arrowhead whose tip is the point of aim, with marks below for distance.
+		draw_line(c, c + Vector2(-9.0, 13.0), red, 2.2)
+		draw_line(c, c + Vector2(9.0, 13.0), red, 2.2)
+		for i in range(1, 4):
+			var y: float = 16.0 + 11.0 * float(i)
+			draw_line(c + Vector2(-9.0 + 2.0 * float(i), y), c + Vector2(9.0 - 2.0 * float(i), y), Color(0.05, 0.05, 0.05, 0.9), 1.6)
+	elif kind != "iron":
+		draw_circle(c, 2.4 if kind == "dot" else 1.8, red)
 
 
 func _draw_status() -> void:
@@ -275,6 +298,25 @@ func _draw_status() -> void:
 	var right: float = size.x - 24.0
 	var bottom: float = size.y - 24.0
 	draw_rect(Rect2(right - 250.0, bottom - 92.0, 250.0, 92.0), INK)
+	if player.held != "":
+		var bomb: bool = player.held == "grenade"
+		var what: String = ("Smoke grenade" if player.smoke_grenades else "Frag grenade") if bomb else Gadgets.gear_name(s.gear)
+		_text(Vector2(right - 240.0, bottom - 66.0), what, 16, PAPER)
+		_text(Vector2(right - 240.0, bottom - 30.0), "%d left" % (s.grenades if bomb else s.gear_left), 28, PAPER)
+		_text(Vector2(right - 240.0, bottom - 10.0), "Fire to %s, aim to put away" % ("throw" if bomb else Gadgets.verb(s.gear)), 13, PAPER)
+	else:
+		_draw_ammo(s, w, right, bottom)
+	var left: float = MAP_SIZE + 40.0
+	draw_rect(Rect2(left, bottom - 30.0, 210.0, 30.0), INK)
+	if s.prone or s.crouching:
+		_text(Vector2(left, bottom - 38.0), "Prone" if s.prone else "Crouched", 13, Color(PAPER, 0.8))
+	var health_color: Color = PAPER if s.health > 40.0 else Color(1.0, 0.42, 0.3)
+	draw_rect(Rect2(left + 6.0, bottom - 24.0, 198.0 * clampf(s.health / 100.0, 0.0, 1.0), 18.0), health_color)
+	if s.mending > 0.0:
+		draw_rect(Rect2(left + 6.0 + 198.0 * s.health / 100.0, bottom - 24.0, 198.0 * minf(s.mending, 100.0 - s.health) / 100.0, 18.0), Color(0.55, 0.95, 0.6, 0.6))
+
+
+func _draw_ammo(s: Soldier, w: WeaponState, right: float, bottom: float) -> void:
 	_text(Vector2(right - 240.0, bottom - 66.0), w.def.title, 16, PAPER)
 	var ammo: String = "Reloading" if w.reload_left > 0.0 else "%d / %d" % [w.ammo, w.reserve]
 	_text(Vector2(right - 240.0, bottom - 30.0), ammo, 28, PAPER if w.ammo > 0 else Color(1.0, 0.45, 0.3))
@@ -285,14 +327,6 @@ func _draw_status() -> void:
 		if s.gear != "launcher":
 			extra += "      %s   %s %d" % [Controls.key("gear"), Gadgets.gear_name(s.gear), s.gear_left]
 		_text(Vector2(right - 240.0, bottom - 10.0), extra, 13, PAPER)
-	var left: float = MAP_SIZE + 40.0
-	draw_rect(Rect2(left, bottom - 30.0, 210.0, 30.0), INK)
-	if s.prone or s.crouching:
-		_text(Vector2(left, bottom - 38.0), "Prone" if s.prone else "Crouched", 13, Color(PAPER, 0.8))
-	var health_color: Color = PAPER if s.health > 40.0 else Color(1.0, 0.42, 0.3)
-	draw_rect(Rect2(left + 6.0, bottom - 24.0, 198.0 * clampf(s.health / 100.0, 0.0, 1.0), 18.0), health_color)
-	if s.mending > 0.0:
-		draw_rect(Rect2(left + 6.0 + 198.0 * s.health / 100.0, bottom - 24.0, 198.0 * minf(s.mending, 100.0 - s.health) / 100.0, 18.0), Color(0.55, 0.95, 0.6, 0.6))
 
 
 ## Fallen friends, for a medic, and the prompt when one is within reach.
@@ -708,6 +742,9 @@ func _draw_welcome() -> void:
 		if m["id"] == battle.config.mode:
 			goal = m["about"]
 	var y: float = size.y * 0.30
+	if battle.config.briefing.size() == 2:
+		_text(Vector2(0.0, y - 62.0), str(battle.config.briefing[0]), 30, Color(PAPER, fade), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_text(Vector2(0.0, y - 30.0), str(battle.config.briefing[1]), 17, Color(PAPER, fade * 0.95), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_text(Vector2(0.0, y), goal, 20, Color(PAPER, fade), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if battle.rules.mode.shows_points():
 		_text(Vector2(0.0, y + 26.0), "Stand near a lettered marker to capture it.", 15, Color(PAPER, fade * 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)

@@ -12,6 +12,8 @@ var magazines: Dictionary = {}
 var right_arm: MeshInstance3D
 var left_arm: MeshInstance3D
 var current: String = ""
+## How high the sight of each fitted weapon stands.
+var heights: Dictionary = {}
 
 var drawn: float = 0.0
 var sprint: float = 0.0
@@ -31,6 +33,11 @@ var flash: MultiMesh
 var flash_left: float = 0.0
 var tossing: float = 0.0
 var swing: float = 0.0
+## Something other than a weapon in the hands, by name, and how far through throwing it: 1 at the start, 0 when done.
+var holding: String = ""
+var items: Dictionary = {}
+var throwing: float = 0.0
+var thrown: bool = false
 ## 0 to 1: how much of the weapon a wall in front is taking up.
 var blocked: float = 0.0
 
@@ -56,6 +63,8 @@ func setup(arsenal: Arsenal, team: int) -> void:
 	var left: MeshKit = MeshKit.new()
 	arm(left, sleeve, glove, -1.0)
 	left_arm = _piece(left)
+	for kind in ["frag", "smoke", "medic", "ammo", "mines", "repair", "sensor", "beacon"]:
+		items[kind] = _piece(item(kind))
 	var sheet: QuadMesh = QuadMesh.new()
 	sheet.size = Vector2(1.0, 1.0)
 	flash = MultiMesh.new()
@@ -74,11 +83,47 @@ func setup(arsenal: Arsenal, team: int) -> void:
 	add_child(holder)
 
 
+## A grenade or a piece of gear, modelled round the middle of where the hands take it.
+static func item(kind: String) -> MeshKit:
+	if kind == "medic" or kind == "ammo":
+		return Effects.sack(kind)
+	var kit: MeshKit = MeshKit.new()
+	kit.mat = MeshKit.Mat.PAINT
+	kit.tag = -1.0
+	var green: Color = Color(0.27, 0.30, 0.18)
+	var steel: Color = Color(0.45, 0.46, 0.45)
+	if kind == "frag":
+		kit.dome(Vector3(0.0, 0.0, 0.0), Vector3(0.036, 0.044, 0.036), 12, 6, green)
+		kit.tube(Vector3(0.0, 0.002, 0.0), Vector3(0.0, -0.036, 0.0), 0.036, 0.020, 12, green)
+		kit.tube(Vector3(0.0, 0.040, 0.0), Vector3(0.0, 0.066, 0.0), 0.013, 0.011, 8, steel)
+		kit.box(Vector3(0.018, 0.040, 0.0), Vector3(0.007, 0.060, 0.012), steel)
+	elif kind == "smoke":
+		kit.tube(Vector3(0.0, -0.055, 0.0), Vector3(0.0, 0.055, 0.0), 0.030, 0.030, 12, Color(0.55, 0.57, 0.55))
+		kit.tube(Vector3(0.0, 0.010, 0.0), Vector3(0.0, 0.024, 0.0), 0.0308, 0.0308, 12, Color(0.80, 0.78, 0.70))
+		kit.tube(Vector3(0.0, 0.055, 0.0), Vector3(0.0, 0.078, 0.0), 0.012, 0.011, 8, steel)
+		kit.box(Vector3(0.020, 0.050, 0.0), Vector3(0.007, 0.056, 0.012), steel)
+	elif kind == "mines":
+		kit.tube(Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.05, 0.0), 0.15, 0.14, 14, green)
+		kit.tube(Vector3(0.0, 0.05, 0.0), Vector3(0.0, 0.07, 0.0), 0.06, 0.055, 10, Color(0.15, 0.15, 0.14))
+	elif kind == "repair":
+		kit.box(Vector3(0.0, 0.05, 0.0), Vector3(0.028, 0.26, 0.012), steel)
+		kit.box(Vector3(-0.022, 0.20, 0.0), Vector3(0.020, 0.055, 0.016), steel)
+		kit.box(Vector3(0.022, 0.20, 0.0), Vector3(0.020, 0.055, 0.016), steel)
+	else:
+		kit.bevel_box(Vector3(0.0, 0.05, 0.0), Vector3(0.17, 0.12, 0.10), 0.012, green)
+		kit.tube(Vector3(0.06, 0.11, 0.0), Vector3(0.06, 0.32 if kind == "beacon" else 0.17, 0.0), 0.005, 0.004, 6, Color(0.12, 0.12, 0.12))
+		kit.box(Vector3(-0.03, 0.06, 0.052), Vector3(0.06, 0.04, 0.006), Color(0.75, 0.62, 0.25))
+	return kit
+
+
 ## Rebuilds one weapon with the sight, attachment and finish chosen for it.
-func customise(id: String, optic: String, extra: String, camo: String) -> void:
+func customise(id: String, fit: Dictionary) -> void:
+	var optic: String = str(fit.get("sights", ""))
+	var camo: String = str(fit.get("camos", ""))
+	heights[id] = GunModels.sight_height(shapes[id], optic)
 	var kit: MeshKit = MeshKit.new()
 	GunModels.body(kit, shapes[id], false, optic)
-	GunModels.dress(kit, shapes[id], optic, extra)
+	GunModels.dress(kit, shapes[id], fit)
 	if Progress.CAMOS.has(camo):
 		GunModels.paint(kit, Progress.CAMOS[camo])
 	bodies[id].mesh = kit.build()
@@ -112,10 +157,10 @@ static func arm(kit: MeshKit, sleeve: Color, glove: Color, side: float) -> void:
 
 
 ## Everything's place in camera space. All inputs run 0 to 1 unless noted.
-static func pose(shape: String, ads: float, reload: float, run: float, up: float, sway: Vector2, bob: Vector2, back: float, rise: float, turn: float) -> Dictionary:
+static func pose(shape: String, ads: float, reload: float, run: float, up: float, sway: Vector2, bob: Vector2, back: float, rise: float, turn: float, height: float = -1.0) -> Dictionary:
 	var spec: Dictionary = GunModels.SPECS[shape]
 	var eased: float = ads * ads * (3.0 - 2.0 * ads)
-	var aimed: Vector3 = Vector3(0.0, -float(spec["sight"]), -0.25)
+	var aimed: Vector3 = Vector3(0.0, -(height if height > 0.0 else float(spec["sight"])), -0.25)
 	var at: Vector3 = HIP.lerp(aimed, eased)
 	var loose: float = 1.0 - eased * 0.82
 	at += Vector3(bob.x + sway.x * 0.35, bob.y + sway.y * 0.35, 0.0) * loose
@@ -170,13 +215,35 @@ static func _hand(at: Vector3, elbow: Vector3, gun: Basis) -> Transform3D:
 
 
 func show_weapon(id: String) -> void:
-	if id == current:
+	if id == current and holding == "":
 		return
+	holding = ""
+	throwing = 0.0
+	for kind in items:
+		items[kind].visible = false
 	current = id
 	drawn = 0.0
 	for other in bodies:
 		bodies[other].visible = other == id
 		magazines[other].visible = other == id
+
+
+## Puts the weapon down and takes this up instead, until `show_weapon`.
+func hold(kind: String) -> void:
+	holding = kind
+	drawn = 0.0
+	throwing = 0.0
+	thrown = false
+	for other in bodies:
+		bodies[other].visible = false
+		magazines[other].visible = false
+	for one in items:
+		items[one].visible = one == kind
+
+
+func let_go() -> void:
+	throwing = 1.0
+	thrown = true
 
 
 func fire(strength: float) -> void:
@@ -235,7 +302,7 @@ func advance(delta: float, ads: float, reload: float, running: bool, speed: floa
 	position = Vector3(0.0, -0.09, 0.17) * blocked + Vector3(-0.10, 0.03, -0.24) * arc
 	rotation = Vector3(0.75 * blocked + 0.15 * arc, 0.95 * arc, 0.25 * arc)
 	var shape: String = shapes[current]
-	var p: Dictionary = pose(shape, ads, reload, sprint * (1.0 - ads), drawn, sway, bob, kick, climb, twist)
+	var p: Dictionary = pose(shape, ads, reload, sprint * (1.0 - ads), drawn, sway, bob, kick, climb, twist, float(heights.get(current, -1.0)))
 	bodies[current].transform = p["gun"]
 	magazines[current].transform = p["mag"]
 	magazines[current].visible = p["mag_shown"]
@@ -249,6 +316,8 @@ func advance(delta: float, ads: float, reload: float, running: bool, speed: floa
 		left_arm.transform = _hand(grip.lerp(thrown, reach), Vector3(-0.34, -0.46, 0.02), p["gun"].basis)
 	right_arm.visible = true
 	left_arm.visible = true
+	if holding != "":
+		_carry(delta, sway, bob)
 	flash_left -= delta
 	flash.visible_instance_count = 1 if flash_left > 0.0 else 0
 	var tip: Vector3 = p["gun"] * Vector3(0.0, 0.026, float(GunModels.SPECS[shape]["muzzle"]) - 0.05)
@@ -256,3 +325,29 @@ func advance(delta: float, ads: float, reload: float, running: bool, speed: floa
 	var gun: Transform3D = global_transform * p["gun"]
 	muzzle = gun * Vector3(0.0, 0.026, float(GunModels.SPECS[shape]["muzzle"]))
 	ejector = gun * Vector3(0.03, 0.035, -0.04)
+
+
+## Places the hands and whatever they hold: a grenade in the right hand, anything bigger in both.
+func _carry(delta: float, sway: Vector2, bob: Vector2) -> void:
+	throwing = maxf(0.0, throwing - delta * 2.6)
+	var low: float = 1.0 - drawn * drawn * (3.0 - 2.0 * drawn)
+	var reach: float = sin((1.0 - throwing) * PI) if throwing > 0.0 else 0.0
+	var small: bool = holding == "frag" or holding == "smoke" or holding == "repair"
+	var rest: Vector3 = Vector3(0.17, -0.13, -0.42) if small else Vector3(0.03, -0.30, -0.58)
+	var at: Vector3 = rest + Vector3(bob.x + sway.x * 0.35, bob.y + sway.y * 0.35, 0.0)
+	at += Vector3(0.0, -0.34, 0.08) * low + Vector3(-0.06, 0.12, -0.26) * reach
+	if thrown and throwing <= 0.0:
+		at += Vector3(0.0, -0.6, 0.1)
+	var turn: Basis = Basis.from_euler(Vector3(0.12 - reach * 0.5, -0.25 if small else 0.0, -0.12 if small else 0.0))
+	var big: float = 0.62 if holding == "medic" or holding == "ammo" else 1.0
+	var above: float = 0.034 if holding == "frag" else 0.0
+	items[holding].transform = Transform3D(turn.scaled(Vector3(big, big, big)), at + Vector3(0.0, above, 0.0))
+	items[holding].visible = not thrown or throwing > 0.62
+	magazines[current].visible = false
+	if small:
+		right_arm.transform = _hand(at + Vector3(0.012, -0.012, 0.022), Vector3(0.36, -0.52, 0.10), turn)
+		left_arm.visible = false
+	else:
+		var wide: float = 0.185 if big < 1.0 else (0.15 if holding == "mines" else 0.10)
+		right_arm.transform = _hand(at + Vector3(wide, 0.07, 0.02), Vector3(0.40, -0.56, 0.08), turn)
+		left_arm.transform = _hand(at + Vector3(-wide, 0.07, 0.02), Vector3(-0.38, -0.56, 0.08), turn)

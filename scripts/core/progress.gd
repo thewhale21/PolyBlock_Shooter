@@ -16,6 +16,9 @@ const CAMOS: Dictionary = {
 	"gold": [Color(0.83, 0.62, 0.20), Color(0.95, 0.76, 0.32), Color(0.66, 0.46, 0.13)],
 }
 
+## Everything that can be chosen for a class, apart from the kind of grenade.
+const KEYS: Array = ["guns", "gear", "sidearms", "sights", "muzzles", "unders", "clips", "camos"]
+
 static var xp: Dictionary = {}
 static var picks: Dictionary = {}
 static var current: String = "assault"
@@ -60,7 +63,7 @@ static func share(id: String) -> float:
 	return (float(xp.get(id, 0)) - low) / (float(LEVELS[at]) - low)
 
 
-## The rows of one list with the level each needs last: guns, gear, sidearms, sights, extras or camos.
+## The rows of one list with the level each needs last: guns, gear, sidearms, attachments or camos.
 static func options(id: String, key: String) -> Array:
 	if key == "guns" or key == "gear":
 		return info(id)[key]
@@ -76,7 +79,7 @@ static func kit(id: String) -> Dictionary:
 	var out: Dictionary = {"class": id, "smoke": false}
 	var kept: Dictionary = picks.get(id, {})
 	out["smoke"] = bool(kept.get("smoke", false))
-	for key in ["guns", "gear", "sidearms", "sights", "extras", "camos"]:
+	for key in KEYS:
 		var rows: Array = options(id, key)
 		out[key] = rows[0][0]
 		for row in rows:
@@ -99,7 +102,7 @@ static func earn(id: String, points: int, arsenal: Arsenal) -> Array:
 	var news: Array = []
 	for n in range(before + 1, level(id) + 1):
 		var won: Array = []
-		for key in ["guns", "gear", "sidearms", "sights", "extras", "camos"]:
+		for key in KEYS:
 			for row in options(id, key):
 				if int(row[row.size() - 1]) == n:
 					won.append(title_of(key, row, arsenal))
@@ -133,7 +136,20 @@ static func load_file() -> void:
 			var entry: Variant = chosen[id]
 			if entry is Dictionary:
 				picks[id] = entry
+				_sort_old(entry)
 	current = info(str(parsed.get("current", current)))["id"]
+
+
+## Kits saved when a gun took only one attachment.
+static func _sort_old(entry: Dictionary) -> void:
+	var one: String = str(entry.get("extras", ""))
+	entry.erase("extras")
+	if one == "grip":
+		entry["unders"] = one
+	elif one == "mag":
+		entry["clips"] = one
+	elif one == "long" or one == "quiet":
+		entry["muzzles"] = one
 
 
 static func save_file() -> void:

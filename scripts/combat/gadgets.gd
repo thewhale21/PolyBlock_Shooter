@@ -9,13 +9,13 @@ signal incoming(where: Vector3)
 
 ## What can be carried besides a rifle and pistol, in menu order.
 const GEAR: Array = [
-	{"id": "launcher", "name": "Rocket launcher", "about": "Shrike RL, key 3. Good against armour and buildings."},
-	{"id": "medic", "name": "Medic bag", "about": "F throws a bag that heals everyone within 6 m of it for half a minute. Three carried."},
-	{"id": "mines", "name": "Vehicle mines", "about": "F lays a mine that enemy vehicles set off. Three carried."},
-	{"id": "repair", "name": "Repair kit", "about": "F mends the nearest friendly vehicle by a third. Three uses."},
-	{"id": "ammo", "name": "Ammo bag", "about": "F throws a bag that refills ammunition within 6 m of it for half a minute. Three carried."},
-	{"id": "sensor", "name": "Motion sensor", "about": "F plants a sensor that marks enemies within 30 m for 45 seconds. Three carried."},
-	{"id": "beacon", "name": "Spawn beacon", "about": "F plants a radio you can deploy at, until an enemy finds it."},
+	{"id": "launcher", "name": "Rocket launcher", "about": "Shrike RL, key 4. Good against armour and buildings."},
+	{"id": "medic", "name": "Medic bag", "about": "Take it out with 3, click to throw. Heals everyone within 6 m of it for half a minute. Three carried."},
+	{"id": "mines", "name": "Vehicle mines", "about": "Take one out with 3, click to lay it. Enemy vehicles set it off. Three carried."},
+	{"id": "repair", "name": "Repair kit", "about": "Take it out with 3, click to mend the nearest friendly vehicle by a third. Three uses."},
+	{"id": "ammo", "name": "Ammo bag", "about": "Take it out with 3, click to throw. Refills ammunition within 6 m of it for half a minute. Three carried."},
+	{"id": "sensor", "name": "Motion sensor", "about": "Take one out with 3, click to plant it. Marks enemies within 30 m for 45 seconds. Three carried."},
+	{"id": "beacon", "name": "Spawn beacon", "about": "Take it out with 3, click to plant a radio you can deploy at, until an enemy finds it."},
 ]
 const SMOKE_LIFE: float = 17.0
 const SMOKE_RADIUS: float = 6.0
@@ -45,6 +45,13 @@ var _next_beacon: float = 0.0
 
 func _init(owner_battle: Battle) -> void:
 	battle = owner_battle
+
+
+## What is in the hands, for the ammunition panel, and what a click does with it.
+static func verb(id: String) -> String:
+	if id == "repair":
+		return "mend"
+	return "throw" if id == "medic" or id == "ammo" else "plant"
 
 
 static func gear_name(id: String) -> String:
@@ -168,6 +175,11 @@ func _serve(bag: Dictionary) -> void:
 func call_strike(by: Soldier, where: Vector3) -> void:
 	next_strike = battle.now + STRIKE_WAIT * (0.5 if battle.config.perks.has("mortars") else 1.0)
 	strikes.append({"at": where, "next": battle.now + 3.5, "left": STRIKE_SHELLS, "by": by, "falling": null})
+
+
+## Guns behind the front firing in support of an attack: the same shells, without using up the player's own mortars.
+func shell(by: Soldier, where: Vector3, shells: int) -> void:
+	strikes.append({"at": where, "next": battle.now + 3.5, "left": shells, "by": by, "falling": null})
 
 
 ## Shells whistle down one after another, scattered around the mark. Roofs stop them.

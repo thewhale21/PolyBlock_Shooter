@@ -39,6 +39,10 @@ var pitch: float = 1.0
 var model: String = ""
 ## Suppressed: gives the shooter away to nobody who does not see them.
 var quiet: bool = false
+## How quickly it comes up to the eye, the sight fitted, and whether it has legs to rest on.
+var ads_rate: float = 1.0
+var reticle: String = ""
+var bipod: bool = false
 ## The entry this came from, so that attachments can be worked out from it.
 var raw: Dictionary = {}
 
@@ -75,29 +79,92 @@ static func from_dict(d: Dictionary) -> WeaponDef:
 	w.pitch = float(d["pitch"])
 	w.model = str(d.get("model", ""))
 	w.quiet = bool(d.get("quiet", false))
+	w.ads_rate = float(d.get("ads_rate", 1.0))
+	w.reticle = str(d.get("reticle", ""))
+	w.bipod = bool(d.get("bipod", false))
 	w.raw = d
 	return w
 
 
-## The same weapon with a sight and an attachment fitted.
-func fitted(optic: String, extra: String) -> WeaponDef:
+## The same weapon with whatever a kit has chosen for it: "sights", "muzzles", "unders" and "clips".
+func fitted(kit: Dictionary) -> WeaponDef:
 	var d: Dictionary = raw.duplicate()
-	if optic == "scope" and zoom > 24.0:
+	var hip: float = spread
+	var fine: float = spread_ads
+	var kicks: float = recoil
+	var reach: float = effective_range
+	var speed: float = velocity
+	var rate: float = 1.0
+	var sight: String = str(kit.get("sights", ""))
+	if sight == "dot":
+		d["zoom"] = 50.0
+		rate = 1.15
+	elif sight == "iron":
+		d["zoom"] = 54.0
+		rate = 1.4
+	elif sight == "reflex":
+		d["zoom"] = 50.0
+		rate = 1.25
+	elif sight == "holo":
+		d["zoom"] = 45.0
+		fine *= 0.92
+	elif sight == "prism":
+		d["zoom"] = 34.0
+		fine *= 0.86
+		rate = 0.9
+	elif sight == "scope" and zoom > 24.0:
 		d["zoom"] = 24.0
-		d["spread_ads"] = spread_ads * 0.8
-	if extra == "grip":
-		d["recoil"] = recoil * 0.68
-	elif extra == "mag":
+		fine *= 0.8
+		rate = 0.85
+	elif sight == "scope6":
+		d["zoom"] = minf(16.0, zoom * 0.8)
+		fine *= 0.7
+		rate = 0.65
+	var end: String = str(kit.get("muzzles", ""))
+	if end == "brake":
+		kicks *= 0.76
+	elif end == "comp":
+		fine *= 0.75
+		kicks *= 0.93
+	elif end == "short":
+		hip *= 0.75
+		reach *= 0.75
+		rate *= 1.2
+	elif end == "long":
+		hip *= 1.25
+		reach *= 1.35
+		speed *= 1.2
+	elif end == "quiet":
+		d["quiet"] = true
+		reach *= 0.8
+		speed *= 0.85
+	var under: String = str(kit.get("unders", ""))
+	if under == "grip":
+		kicks *= 0.68
+	elif under == "laser":
+		hip *= 0.55
+	elif under == "angled":
+		rate *= 1.3
+		kicks *= 0.92
+	elif under == "bipod":
+		d["bipod"] = true
+	var clip: String = str(kit.get("clips", ""))
+	if clip == "mag":
 		d["mag"] = maxi(mag + 1, int(roundf(float(mag) * 1.4)))
 		d["reload"] = reload * 1.18
-	elif extra == "long":
-		d["range"] = effective_range * 1.35
-		d["velocity"] = velocity * 1.2
-		d["spread"] = spread * 1.25
-	elif extra == "quiet":
-		d["quiet"] = true
-		d["range"] = effective_range * 0.8
-		d["velocity"] = velocity * 0.85
+	elif clip == "fast":
+		d["reload"] = reload * 0.75
+	elif clip == "drum":
+		d["mag"] = mag * 2
+		d["reload"] = reload * 1.5
+		rate *= 0.8
+	d["spread"] = hip
+	d["spread_ads"] = fine
+	d["recoil"] = kicks
+	d["range"] = reach
+	d["velocity"] = speed
+	d["ads_rate"] = rate
+	d["reticle"] = sight
 	return WeaponDef.from_dict(d)
 
 

@@ -8,6 +8,8 @@ signal finished(winner: int, reason: String)
 signal announced(text: String, team: int)
 
 const CAPTURE_RATE: float = 0.022
+## Where ground changes hands slowly, a side that has cleared an objective still takes it at no less than this.
+const CLEAR_RATE: float = 0.0095
 const BLEED_INTERVAL: float = 6.0
 
 var battle: Battle
@@ -54,7 +56,7 @@ func tick(dt: float) -> void:
 		_count_soldiers()
 		for p in points:
 			var old: int = p.team
-			if mode.can_capture(p) and p.advance(0.25, CAPTURE_RATE * battle.config.capture_pace):
+			if mode.can_capture(p) and p.advance(0.25, CAPTURE_RATE * battle.config.capture_pace, CLEAR_RATE, mode.clearing_side()):
 				_on_changed(p, old)
 	if battle.now >= _next_bleed:
 		_next_bleed += BLEED_INTERVAL
