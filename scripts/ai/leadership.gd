@@ -39,6 +39,8 @@ func _init(owner_battle: Battle) -> void:
 		return
 	squad = squads[0]
 	squad.leader = battle.soldiers.player
+	for s in squad.members:
+		battle.temper.pick_style(s)
 	battle.soldiers.spawned.connect(_on_spawned)
 
 

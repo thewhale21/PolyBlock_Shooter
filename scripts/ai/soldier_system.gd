@@ -72,6 +72,7 @@ func populate() -> void:
 			s.squad = squad
 			s.slot = squad.members.size()
 			squad.members.append(s)
+			battle.temper.assign(s)
 
 
 ## The role's weapon if the battle allows it, otherwise the first allowed primary.
@@ -134,6 +135,7 @@ func spawn(s: Soldier, where: Vector3) -> void:
 	var at_base: bool = Squad.flat_distance(where, battle.base_position(s.team)) < 30.0
 	s.safe_until = battle.now + (2.5 if s.is_player else (3.0 if at_base else -1.0))
 	s.last_progress_pos = where
+	battle.temper.respawned(s)
 	s.next_think = battle.now + battle.rng.randf() * 0.3
 	s.vehicle = null
 	s.sheltered = false
@@ -436,6 +438,7 @@ func _kill(s: Soldier, attacker: Soldier, label: String, headshot: bool, shove: 
 	s.alive = false
 	s.health = 0.0
 	s.deaths += 1
+	s.grudge = attacker.pos if attacker.team != s.team else null
 	battle.vehicles.vacate(s)
 	battle.lofts.release(s)
 	battle.rooms.release(s)

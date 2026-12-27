@@ -124,6 +124,27 @@ var breach: Variant = null
 var breach_spot: int = 0
 var next_breach: float = 0.0
 
+# Character: how they play, how well they shoot (lower is better), how quickly they react and how steady they are
+var style: int = 0
+var aim_skill: float = 1.0
+var reflex: float = 1.0
+var nerve: float = 1.0
+## Where they are off to on their own account, or null.
+var errand: Variant = null
+var errand_until: float = 0.0
+## Where whoever killed them last was standing, or null.
+var grudge: Variant = null
+var next_errand: float = 0.0
+var next_glance: float = 0.0
+var glance_until: float = 0.0
+var glance_turn: float = 0.0
+## How far off this burst is, and when the target last came into view.
+var aim_off: Vector2 = Vector2.ZERO
+var seen_since: float = -100.0
+## When anybody last fired at this soldier, and when that spell of fire began.
+var last_shot_at: float = -100.0
+var shot_from_since: float = -100.0
+
 # Marked by the other side until this time; the flag says whether the player did it.
 var marked_until: float = -1.0
 var marked_by_player: bool = false

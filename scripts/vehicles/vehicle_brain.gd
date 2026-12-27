@@ -297,7 +297,11 @@ func gunner(v: Vehicle, g: VehicleGun, s: Soldier, dt: float) -> void:
 	at += drift * time + Vector3(0.0, 0.5 * def.gravity * time * time, 0.0)
 	var error: float = g.track(at - from, dt, v.nose())
 	var level: Dictionary = battle.config.level()
-	if error > (0.05 if g.arc > 0.0 else 0.035) or battle.now - g.target_since < float(level["reaction"]) or battle.now < g.next_burst or not g.weapon.can_fire():
+	var gap: float = from.distance_to(at)
+	var notice: float = float(level["reaction"])
+	if g.target != null:
+		notice = battle.temper.notice_time(s, g.target, gap)
+	if error > (0.05 if g.arc > 0.0 else 0.035) or battle.now - g.target_since < notice or battle.now < g.next_burst or not g.weapon.can_fire():
 		return
 	if not v.airborne() and battle.projectiles.friend_in_line(s, from, from + (at - from).limit_length(70.0), 0.2, 3.5) != null:
 		g.next_burst = maxf(g.next_burst, battle.now + 0.15)
@@ -305,6 +309,8 @@ func gunner(v: Vehicle, g: VehicleGun, s: Soldier, dt: float) -> void:
 	if g.burst_left <= 0:
 		g.burst_left = battle.rng.randi_range(def.burst_min, def.burst_max)
 	var spread: float = def.spread + float(level["aim_error"]) * (0.45 + minf(absf(v.speed), 20.0) * 0.03)
+	if g.target != null:
+		spread = def.spread + battle.temper.gunner_error(v, s, g.target, gap, battle.now - g.target_since - notice)
 	system.shoot(v, g, s, spread)
 	g.burst_left -= 1
 	if g.burst_left <= 0:
@@ -332,7 +338,7 @@ func _search(v: Vehicle, g: VehicleGun) -> void:
 			best_d = d
 			g.target_vehicle = o
 	if g.target_vehicle == null and not def.airburst:
-		var reach: float = minf(def.ai_range, 170.0 if v.airborne() else 120.0) * battle.sight
+		var reach: float = minf(def.ai_range * battle.sight, battle.temper.gunner_sight(v))
 		var first: Soldier = null
 		var second: Soldier = null
 		var d1: float = reach

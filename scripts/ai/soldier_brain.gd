@@ -83,6 +83,7 @@ func _look_for_armour(s: Soldier) -> void:
 func _perceive(s: Soldier) -> void:
 	var now: float = battle.now
 	var old: Soldier = s.target
+	var had_sight: bool = s.target_visible
 	s.target_visible = false
 	var view: float = float(battle.config.level()["view"]) * battle.sight
 	if s.weapon().def.id == "sniper":
@@ -135,6 +136,8 @@ func _perceive(s: Soldier) -> void:
 				s.target = e
 				s.target_since = now
 				s.burst_left = 0
+			if e != old or not had_sight:
+				s.seen_since = now
 			if s.squad != null:
 				s.squad.report_contact(e.pos, now)
 				battle.spotting.call_out(s, e)
@@ -194,7 +197,8 @@ func _manage_kit(s: Soldier) -> void:
 func _choose_state(s: Soldier) -> void:
 	var now: float = battle.now
 	var threatened: bool = now - s.threat_time < 5.0
-	var bounding: bool = s.squad.is_bounding(s, now)
+	var bounding: bool = battle.temper.presses_on(s, s.squad.is_bounding(s, now))
+	var limit: float = battle.temper.breaking_point(s)
 
 	if s.state == Soldier.State.RETREAT and now < s.state_until and threatened:
 		return
@@ -210,10 +214,10 @@ func _choose_state(s: Soldier) -> void:
 		if threatened and useful and not ordered_on and now < s.state_until:
 			return
 	elif threatened and now > s.next_cover_search:
-		var wants: bool = s.suppression > 0.55 or (s.target_visible and not bounding)
+		var wants: bool = s.suppression > limit or (s.target_visible and not bounding)
 		if wants:
 			s.next_cover_search = now + 3.0
-			if _take_cover(s, 26.0 if s.suppression > 0.55 else 15.0, false):
+			if _take_cover(s, 26.0 if s.suppression > limit else 15.0, false):
 				s.state = Soldier.State.COVER
 				s.state_until = now + battle.rng.randf_range(8.0, 15.0)
 				return
@@ -242,8 +246,9 @@ func _choose_goal(s: Soldier) -> void:
 		s.speed_scale = 1.2
 		return
 	var squad: Squad = s.squad
-	var bounding: bool = squad.is_bounding(s, now)
-	s.speed_scale = squad.pace_for(s, squad.goal_for(s))
+	var bounding: bool = battle.temper.presses_on(s, squad.is_bounding(s, now))
+	var own_way: Variant = battle.temper.errand(s)
+	s.speed_scale = (squad.pace_for(s, squad.goal_for(s)) if own_way == null and s.style != Temper.Style.RUSHER else 1.0) * battle.temper.pace(s)
 	if squad.led and Squad.flat_distance(s.pos, squad.goal_for(s)) > 9.0:
 		s.speed_scale = 1.3
 	if s.state == Soldier.State.ENGAGE:
@@ -258,6 +263,12 @@ func _choose_goal(s: Soldier) -> void:
 		goal = battle.leadership.aide_goal
 	if s.patient != null:
 		goal = s.patient
+	if own_way != null:
+		# Off on business of their own.
+		battle.rooms.release(s)
+		if Squad.flat_distance(s.pos, own_way) > 2.5 and not s.path_pending and (not s.has_path() or Squad.flat_distance(s.path_goal, own_way) > 6.0):
+			system.request_path(s, own_way)
+		return
 	if s.patient == null and battle.leadership.aide != s and s.hop == null:
 		if s.stair_goal == null and battle.rooms.assault(s):
 			return
@@ -315,15 +326,33 @@ func _consider_grenade(s: Soldier) -> void:
 			group += 1
 	if group == 0 or (s.target_visible and group < 2):
 		return
-	s.next_grenade = now + 12.0
-	s.squad.next_grenade = now + 7.0
-	s.grenades -= 1
 	# Ballistic lob: solve launch speed for a 45 degree throw under grenade gravity.
 	var flat: Vector3 = Vector3(s.threat_pos.x - s.pos.x, 0.0, s.threat_pos.z - s.pos.z).normalized()
 	var drop: float = s.pos.y + 1.6 - s.threat_pos.y
 	var speed: float = sqrt(14.0 * d * d / maxf(d + drop, 4.0))
 	var v: Vector3 = (flat + Vector3.UP).normalized() * speed * battle.rng.randf_range(0.88, 1.03)
-	battle.projectiles.throw_grenade(s, s.eye() + Vector3(0.0, 0.2, 0.0), v)
+	var from: Vector3 = s.eye() + Vector3(0.0, 0.2, 0.0)
+	if not _throw_clear(from, v, d):
+		# It would come straight back off a wall or a tree. Try again from somewhere else.
+		s.next_grenade = now + 2.5
+		return
+	s.next_grenade = now + 12.0
+	s.squad.next_grenade = now + 7.0
+	s.grenades -= 1
+	battle.projectiles.throw_grenade(s, from, v)
+
+
+## Follows the first three quarters of a throw to see that nothing is in the way.
+func _throw_clear(from: Vector3, v: Vector3, gap: float) -> bool:
+	var flight: float = gap / maxf(Vector2(v.x, v.z).length(), 1.0) * 0.78
+	var last: Vector3 = from
+	for i in range(1, 6):
+		var t: float = flight * float(i) / 5.0
+		var at: Vector3 = from + v * t - Vector3(0.0, 7.0 * t * t, 0.0)
+		if not battle.line_clear(last, at):
+			return false
+		last = at
+	return true
 
 
 ## Riders in open seats keep a lookout and fire their own weapons.
@@ -360,11 +389,13 @@ func act(s: Soldier, dt: float) -> void:
 	elif battle.now - s.threat_time < 4.0 and not s.has_path():
 		aim = s.threat_pos + Vector3(0.0, 1.0, 0.0) - s.eye()
 	elif s.vel.length_squared() > 0.5:
-		aim = s.vel
+		aim = s.vel.rotated(Vector3.UP, battle.temper.glance(s))
 	elif s.post != null:
 		aim = s.post["normal"]
 	elif s.nest != null and not s.has_path():
 		aim = -s.nest.normal
+	elif s.errand != null and s.squad.point != null and not s.has_path():
+		aim = s.squad.point.pos - s.pos
 	elif s.squad.point != null and not s.has_path():
 		# Watch outwards from the objective, with a bias towards the enemy.
 		aim = (s.pos - s.squad.point.pos).normalized() + (battle.base_position(1 - s.team) - s.pos).normalized()
@@ -465,31 +496,29 @@ func _masked(s: Soldier, from: Vector3, aim: Vector3) -> bool:
 
 func _shoot(s: Soldier, aim: Vector3) -> void:
 	var now: float = battle.now
-	var level: Dictionary = battle.config.level()
 	var w: WeaponState = s.weapon()
+	var gap: float = aim.length()
 	var on_target: float = now - s.target_since
-	if on_target < float(level["reaction"]) or now < s.next_burst or not w.can_fire():
+	if now < s.next_burst or not w.can_fire():
+		return
+	# Somebody new has to be made out; somebody who ducked and came back up is expected.
+	var notice: float = battle.temper.notice_time(s, s.target, gap)
+	if on_target < notice or now - s.seen_since < notice * 0.45:
 		return
 	if s.crouching and s.state == Soldier.State.COVER:
 		return
-	if aim.length() > w.def.ai_range * 1.3:
+	if gap > w.def.ai_range * 1.1:
 		return
 	if _masked(s, s.eye() + s.facing() * 0.5, aim):
 		return
+	var error: float = battle.temper.aim_error(s, gap, on_target - notice)
 	if s.burst_left <= 0:
 		s.burst_left = battle.rng.randi_range(w.def.burst_min, w.def.burst_max)
-	var error: float = float(level["aim_error"]) * (1.0 + 1.6 * exp(-on_target * 0.9) + s.suppression * 1.2)
-	if s.moving():
-		error *= 1.7
-	if s.prone:
-		error *= 0.62
-	elif s.crouching:
-		error *= 0.8
-	if w.def.id == "sniper":
-		error *= 0.55
-	# Long shots are harder than angles alone suggest; this keeps firefights at readable distances.
-	error *= 1.0 + aim.length() / 160.0
-	system.fire(s, s.eye() + s.facing() * 0.5, aim.normalized(), error + w.def.spread_ads)
+		if gap > Temper.reach_of(w.def) * 1.25:
+			# Short bursts at a distance, and time between them to see where they went.
+			s.burst_left = maxi(1, s.burst_left / 2)
+		battle.temper.start_burst(s, error)
+	system.fire(s, s.eye() + s.facing() * 0.5, battle.temper.bent(s, aim), error * 0.6 + w.def.spread_ads)
 	s.burst_left -= 1
 	if s.burst_left <= 0:
-		s.next_burst = now + battle.rng.randf_range(w.def.pause_min, w.def.pause_max)
+		s.next_burst = now + battle.rng.randf_range(w.def.pause_min, w.def.pause_max) * (0.8 + s.reflex * 0.3 + gap / Temper.reach_of(w.def) * 0.37)

@@ -74,7 +74,7 @@ func _on_killed(victim: Soldier, killer: Soldier, label: String, headshot: bool,
 	var gap: float = victim.pos.distance_to(killer.pos)
 	if victim.is_player:
 		streak = 0
-		fell_to = {} if killer == victim else {"name": killer.title(), "label": label, "distance": gap, "team": killer.team, "health": killer.health, "ride": killer.vehicle.def.title if killer.vehicle != null else ""}
+		fell_to = {} if killer == victim else {"name": killer.title(), "label": label, "distance": gap, "team": killer.team, "style": "" if killer.is_player else str(Temper.STYLE_NAMES[killer.style]), "health": killer.health, "ride": killer.vehicle.def.title if killer.vehicle != null else ""}
 		if killer != victim:
 			_rival(killer)[0] += 1
 			fell_to["score"] = _rival(killer).duplicate()

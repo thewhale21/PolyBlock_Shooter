@@ -23,6 +23,7 @@ var spotting: Spotting
 var rescue: Rescue
 var last_push: LastPush
 var fieldcraft: Fieldcraft
+var temper: Temper
 var rooms: Rooms
 
 ## How far everybody can see compared with a clear day.
@@ -64,6 +65,7 @@ func start(battle_config: BattleConfig) -> void:
 	rescue = Rescue.new(self)
 	last_push = LastPush.new(self)
 	fieldcraft = Fieldcraft.new(self)
+	temper = Temper.new(self)
 	rooms = Rooms.new(self)
 	soldiers.populate()
 	leadership = Leadership.new(self)
@@ -81,6 +83,7 @@ func _physics_process(delta: float) -> void:
 		c.tick()
 	leadership.tick()
 	gadgets.tick(delta)
+	temper.tick()
 	tally.tick()
 	rescue.tick(delta)
 	last_push.tick(delta)

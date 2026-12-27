@@ -219,7 +219,48 @@ func _report_battle() -> void:
 		if not b["alive"]:
 			broken += 1
 	lines.append("      %d of %d wall and prop pieces broken, %d craters, %d wall holes, %d revived" % [broken, battle.map.boxes.size(), craters, int(float(holes) / 3.0), revived])
+	_check(title + ", minds of their own", battle.temper.errands > 5, "%d went off on their own account" % battle.temper.errands)
 	lines.append("      %d times prone, %d walls hopped, %d smoke grenades, %d buildings stormed" % [battle.fieldcraft.drops, battle.fieldcraft.hops, battle.fieldcraft.smokes, battle.rooms.breaches])
+
+
+## Puts a rifleman and a target at two distances and counts how many rounds land. Close should be dangerous, far should not.
+func _check_shooting() -> void:
+	var s: Soldier = null
+	var e: Soldier = null
+	for one in battle.soldiers.all:
+		if one.is_player or one.weapons.is_empty() or one.weapons[0].def.id != "ar":
+			continue
+		if s == null:
+			s = one
+		elif e == null and one.team != s.team:
+			e = one
+	if s == null or e == null:
+		_check("Shooting", false, "no riflemen to test")
+		return
+	var shares: Array = []
+	for gap in [15.0, 90.0]:
+		var landed: int = 0
+		for i in range(400):
+			var here: Vector3 = Vector3.ZERO
+			s.target = e
+			s.vel = Vector3.ZERO
+			e.vel = Vector3.ZERO
+			s.suppression = 0.0
+			s.weapon_index = 0
+			var error: float = battle.temper.aim_error(s, gap, 3.0)
+			if i % 3 == 0:
+				battle.temper.start_burst(s, error)
+			var way: Vector3 = battle.projectiles.scatter(battle.temper.bent(s, Vector3(0.0, 0.0, gap)), error * 0.6)
+			here = way * (gap / way.z)
+			if absf(here.x) < 0.3 and absf(here.y) < 0.6:
+				landed += 1
+		shares.append(landed / 4)
+	s.target = null
+	_check("Shooting", shares[0] > 40 and shares[1] < 12, "a rifleman lands %d%% at 15 m, %d%% at 90 m" % [shares[0], shares[1]])
+	var rifle: WeaponDef = battle.arsenal.weapons["ar"]
+	var short_gun: WeaponDef = battle.arsenal.weapons["smg"]
+	var worse: float = Temper.distance_factor(50.0, Temper.reach_of(short_gun)) * Temper.handling(short_gun) / Temper.distance_factor(50.0, Temper.reach_of(rifle)) / Temper.handling(rifle)
+	_check("Weapon ranges", worse > 1.25 and Temper.handling(short_gun) < Temper.handling(rifle), "at 50 m a submachine gun is %.1f times harder to aim than a rifle" % worse)
 
 
 # --- Training -----------------------------------------------------------------------
@@ -350,6 +391,7 @@ func _check_screens() -> void:
 	screen.refresh()
 	_check("Campaign", config.capture_pace < 1.0 and war.held(0) == 2 and verdict == "", "%d fronts, %d territories on the first" % [war.data["fronts"].size(), war.owner.size()])
 	screen.queue_free()
+	_check_shooting()
 	var short_of: Array = []
 	for job in Progress.classes():
 		for row in job["guns"]:

@@ -737,7 +737,7 @@ func _draw_fallen() -> void:
 	var box: Rect2 = Rect2(size.x * 0.5 - 210.0, size.y * 0.72, 420.0, 128.0)
 	draw_rect(box, Color(INK, 0.80))
 	draw_rect(Rect2(box.position, Vector2(6.0, box.size.y)), tint)
-	_text(box.position + Vector2(22.0, 24.0), "KILLED BY", 13, Color(PAPER, 0.75))
+	_text(box.position + Vector2(22.0, 24.0), "KILLED BY" + ("" if f.get("style", "") == "" else "   " + str(f["style"]).to_upper()), 13, Color(PAPER, 0.75))
 	_text(box.position + Vector2(22.0, 52.0), str(f["name"]), 26, tint)
 	_text(box.position + Vector2(22.0, 76.0), "%s, %d m away" % [how, int(f["distance"])], 15, PAPER)
 	var health: float = clampf(float(f["health"]), 0.0, 100.0)
