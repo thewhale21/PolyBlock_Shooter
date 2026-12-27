@@ -32,6 +32,9 @@ func setup(owner_battle: Battle, owner_sound: Sound) -> void:
 	battle.rules.point_changed.connect(_on_point_changed)
 	battle.rules.announced.connect(_on_announced)
 	battle.rules.finished.connect(_on_finished)
+	if battle.config.mode == "raid":
+		var raid: RaidMode = battle.rules.mode
+		raid.spoken.connect(_on_spoken)
 	battle.leadership.ordered.connect(_on_ordered)
 	battle.spotting.reported.connect(_on_reported)
 	battle.soldiers.killed.connect(_on_killed)
@@ -115,6 +118,10 @@ func _on_point_changed(p: CapturePoint, old: int) -> void:
 		say("We have taken %s" % p.title, 2)
 	elif old == mine:
 		say("We are losing %s" % p.title, 2)
+
+
+func _on_spoken(_who: String, text: String) -> void:
+	say(text, 3)
 
 
 func _on_announced(text: String, _team: int) -> void:

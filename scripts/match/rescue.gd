@@ -29,15 +29,18 @@ func _on_killed(victim: Soldier, killer: Soldier, label: String, headshot: bool,
 		if f["medic"] == victim:
 			f["medic"] = null
 	victim.patient = null
+	var window: float = battle.rules.mode.rescue_window(victim.team)
+	if window <= 0.0:
+		return
 	if headshot or victim == killer or victim.sheltered or label == "Falling building" or shove.length() > 14.0:
 		return
 	if battle.map.is_water(victim.pos.x, victim.pos.z) or absf(victim.pos.y - battle.map.height_at(victim.pos.x, victim.pos.z)) > 0.8:
 		return
 	if battle.map.nav.is_blocked(victim.pos.x, victim.pos.z):
 		return
-	fallen.append({"who": victim, "pos": victim.pos, "until": battle.now + WINDOW, "medic": null, "work": 0.0})
+	fallen.append({"who": victim, "pos": victim.pos, "until": battle.now + window, "window": window, "medic": null, "work": 0.0})
 	if not victim.is_player:
-		victim.respawn_at = maxf(victim.respawn_at, battle.now + WINDOW * 0.75)
+		victim.respawn_at = maxf(victim.respawn_at, battle.now + window * 0.75)
 
 
 func tick(dt: float) -> void:

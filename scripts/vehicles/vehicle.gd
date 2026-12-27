@@ -12,6 +12,8 @@ var home_yaw: float = 0.0
 var temporary: bool = false
 ## Sent by the last push: not replaced either, but the AI may crew it.
 var issued: bool = false
+## A target in a squad mission: nobody can get in.
+var locked: bool = false
 var alive: bool = false
 var respawn_at: float = 0.0
 var health: float = 100.0

@@ -102,6 +102,9 @@ No art files: every mesh is built in code and every surface is a shader in `shad
 - `BreakthroughMode` serves both "breakthrough" and "holdline". Points outside the open sector cannot be captured.
 - `LastPush` (match/) watches tickets and sends one raid and extra vehicles for each losing side.
 - `Campaign` (core/) is only data: fronts, territories, income, shop, upgrades and the enemy's moves. `MISSIONS` sets the length and pace of each kind of battle. `config_for` turns a territory into a `BattleConfig`; `battle_over` applies the result. `CampaignScreen` draws it.
+- `RaidMode` (match/modes/) runs a squad mission from the entry in `data/missions.json` that `Campaign.mission_config` puts in `BattleConfig.raid`. It places the garrison itself (`Squad.kept` keeps the commander away from it), decides who has noticed what, calls in help, and keeps the list of targets as `CapturePoint`s so that markers, the compass and squad orders work as usual. `RaidView` draws the targets. The maps are in `data/missions/`.
+- `Music` (view/) picks and fades the tracks that `tools/make_music.py` writes.
+- `Support` (combat/) also fires the enemy's guns, which answer the player's perks, and holds what squad missions have earned in the campaign: calls from the support wheel, limited per battle, and perks that are always on.
 - Craters change `MapData`'s heights and emit `cratered`. `MapView` redraws only the 16 m chunks touched, and marks the bare earth in its ground map.
 - A wall holed by a shell becomes smaller boxes (`box_added`), so cover, sight and collision all agree with what is drawn.
 - A fallen bridge leaves the route grids and comes back after 150 s.

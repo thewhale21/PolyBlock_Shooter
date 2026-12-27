@@ -2,28 +2,48 @@
 
 A single-player sandbox military FPS: you are one soldier in an AI-driven war. Built with Godot 4.8 and GDScript.
 
-## Run it
+## Play it
 
-1. Install Godot once. In PowerShell: `winget install --id GodotEngine.GodotEngine -e`
-2. Double-click `PLAY.bat`.
+**[Download the installer](https://github.com/thewhale21/PolyBlock_Shooter/releases/latest/download/PolyBlock-Shooter-Setup.exe)** and
+run it. It needs Windows 10 or 11 and no administrator rights. Running a newer installer updates the game and keeps your progress.
+
+Prefer not to install? [Download the zip](https://github.com/thewhale21/PolyBlock_Shooter/releases/latest/download/PolyBlock-Shooter-Windows.zip),
+unpack it and run `PolyBlock Shooter.exe`.
+
+Windows may say it protected your PC, because the game is not signed. Choose **More info**, then **Run anyway**.
+
+## Run it from the source
+
+Download or clone this repository and double-click `PLAY.bat`. If Godot is not installed, it is fetched into this folder the
+first time. To edit the game, open `project.godot` in Godot.
 
 `CHECK.bat` tests every map, mode and vehicle and prints a pass/fail report. It then opens a window for about a
 minute and saves pictures of every map to `logs\shots`, with frame rates in `logs\photos.txt`. Everything is logged in `logs\`.
-To edit, open `project.godot` in Godot.
+
+## Release a version
+
+`RELEASE.bat "What changed"` commits everything, gives it the version number in `project.godot` (or the next one free) and
+pushes it. GitHub then builds the game and the installer and puts them on the Releases page, in about ten minutes.
+
+`EXPORT.bat` builds the same thing here, in `export\`. The first time, it downloads about 1 GB of Godot's export files. It
+makes the installer too if Inno Setup is installed: `winget install --id JRSoftware.InnoSetup -e`
 
 ## What is in it
 
-- **Maps:** Harrow Valley, Saltpan Airfield, Cinder Coast, Frost Pass, Ironworks, Larkspur Delta, Thornwood, Karst Citadel
+- **Maps:** Harrow Valley, Saltpan Airfield, Cinder Coast, Frost Pass, Ironworks, Larkspur Delta, Thornwood, Karst Citadel, Millfield, Whitestone Quarry, Oldhaven, Redstone Canyon, Tel Amara, Eagle Redoubt, Garden Quarter
 - **Modes:** Conquest, Breakthrough, Hold the Line, Team Deathmatch, Point Defence, Assault, Front Line, Flashpoint, Sabotage, Sandbox
 - **Training:** seventeen short lessons on a quiet practice ground, from the main menu
-- **Campaign:** five chapters of twelve territories, with a story told as you go. A failed attack keeps the ground it won. The enemy only strikes back after a defeat, and scouts warn you first. Seven kinds of battle to attack in and three to defend in. Five difficulty levels, changeable between battles; the enemy also gets better with every chapter
+- **Squad missions:** fifteen of them, three to a chapter, on six small maps. You and five others have a list of orders: destroy, eliminate, take, free, hold, get away. Nobody is replaced on either side, the guards do not know you are there until you are seen or heard, and the story moves on with each one. Each earns a perk for the big battles: some are always on, others you call for with T, such as naval guns, a bomber flight or a tank
+- **Medals:** three on every squad mission, for staying unseen, losing nobody and quick work. Each is worth a supply
+- **Music:** a theme in the menus, a quiet pulse while you are unnoticed, and something faster when you are not
+- **Campaign:** five chapters of twelve territories, with a story told as you go. To reach a chapter's headquarters, hold eight places and finish its squad missions. A failed attack keeps the ground it won. The enemy only strikes back after a defeat, and scouts warn you first. Seven kinds of battle to attack in and three to defend in. Five difficulty levels, changeable between battles; the enemy also gets better with every chapter
 - **Classes:** assault, medic, engineer and recon, each with weapons, sights, attachments and paint to unlock
 - **Map editor:** lay out your own battlefield from the main menu, then save and play it
 - **Vehicles:** scout car, truck, carrier, tank, flak gun, gunship, transport helicopter, fighter, strike plane, landing boat, patrol boat
 - **Soldiers with their own ideas:** most play the objective, but some hunt for kills, sneak round the back, sit on a hill with a rifle, charge straight in or hang back. The death camera tells you which kind got you
 - **The AI page** of the setup screen: skill, how accurately each side shoots, how vehicle crews drive, and the mix of play styles
 - **Supplies:** friends throw medic and ammo bags to whoever needs them, you first. The fallen leave ammunition you can walk over to pick up
-- **Attachments:** a sight, muzzle, underbarrel and magazine for every main weapon, chosen on the deploy screen and unlocked by level
+- **Attachments:** a sight, muzzle, underbarrel and magazine for every main weapon, unlocked by level. The **Loadout** screen, in the main menu and while you wait to deploy, shows the gun in the round, what each attachment changes, damage over distance and where shots land
 - **Your squad:** six soldiers who follow you, ride with you and take orders
 - **Conditions:** day, dusk or night, with clear sky, overcast, fog, rain, storm or snow. The AI sees less in the dark and in bad weather
 - **Destruction:** walls, crates, sandbags and trees break, and buildings collapse when enough walls are gone. Shells punch holes in walls, bombs leave craters, and six bridges, at Frost Pass and Larkspur Delta, can be brought down
@@ -43,7 +63,7 @@ if the screen says one is coming. Playing as a medic, press E beside a fallen fr
 
 **After you die:** a camera shows who got you. Then deploy at a base, an objective, a vehicle, a squad mate or your own beacon.
 
-**Settings:** press Esc in a battle, or use the Settings and Controls tabs in the main menu. Every key can be changed.
+**Settings:** press Esc in a battle, or choose Settings or Controls in the main menu. Every key can be changed.
 
 In Sandbox, press Esc on foot to place any vehicle in front of you.
 
@@ -61,8 +81,7 @@ In Sandbox, press Esc on foot to place any vehicle in front of you.
 | G | Throw a grenade. Hold it and the fuse burns in your hand (3.2 seconds in all), so it goes off sooner after you let go |
 | 3 | Throw or use your class's gear at once: medic or ammo bag, mines, repair kit, motion sensor or beacon |
 | Q, tapped | Spot enemies near the crosshair, for your whole side |
-| Q, tapped on an objective | Send your squad to attack it, or to hold it if it is yours |
-| Q, held | Command wheel: move the mouse to choose, let go to give the order |
+| Q, held | Squad orders: attack, defend, follow and more. Move the mouse to choose and let go. Look at an objective's marker first to send them there |
 | M, L | Full map, lamp |
 | 1, 2, 4 or wheel | Primary, pistol, rocket launcher if carried |
 | E, X | Enter or leave a vehicle, change seat |
@@ -80,12 +99,9 @@ lowers the drawing resolution by itself in heavy scenes to hold the frame rate y
 processor, also try **Lighter renderer** on the same page, then restart. `CHECK.bat` times both renderers and saves the
 results in `logs\bench.txt`.
 
-## Voices, pictures and sharing
+## Voices and pictures
 
 `VOICES.bat` makes the radio messages with a Windows voice, once. To use your own, record over the files in `sounds\voice`.
-
-`EXPORT.bat` builds a version for people without Godot, in `export\PolyBlock Shooter`. The first time, it downloads about 1 GB
-of Godot's export files.
 
 Photo mode is on the pause menu. Pictures go to the `photos` folder. The radio can be switched off in Settings.
 

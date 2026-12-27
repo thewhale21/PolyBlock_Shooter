@@ -1,0 +1,76 @@
+# Builds the Windows game and its installer whenever RELEASE.bat pushes a version tag, and publishes both.
+# It can also be run by hand from the Actions tab, which builds without publishing.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Get Godot
+        run: |
+          ./tools/get_godot.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Get Inno Setup
+        run: |
+          choco upgrade innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Build
+        run: |
+          $godot = (Get-ChildItem -Filter "Godot_v4*console.exe" | Select-Object -First 1).FullName
+          ./tools/build.ps1 -Godot $godot -NeedInstaller
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: logs/*.log
+          if-no-files-found: ignore
+
+      - name: Keep the files
+        uses: actions/upload-artifact@v4
+        with:
+          name: PolyBlock-Shooter
+          path: export/release/*
+
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $what = (git log -1 --format=%B) -join "`n"
+          $notes = @"
+          $what
+
+          **To play:** download ``PolyBlock-Shooter-Setup.exe`` below and run it. No administrator rights needed.
+          Or download the zip, unpack it and run ``PolyBlock Shooter.exe``.
+
+          Windows may say it protected your PC, because the game is not signed. Choose **More info**, then **Run anyway**.
+          Your campaign and settings carry over from earlier versions.
+          "@
+          Set-Content -Path notes.md -Value $notes
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag (Get-ChildItem export/release).FullName --clobber
+          } else {
+            gh release create $tag (Get-ChildItem export/release).FullName --title "PolyBlock Shooter $($tag.TrimStart('v'))" --notes-file notes.md --verify-tag
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }

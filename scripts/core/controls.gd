@@ -7,7 +7,7 @@ const KEYS: Dictionary = {
 	"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D,
 	"jump": KEY_SPACE, "sprint": KEY_SHIFT, "crouch": KEY_CTRL, "crouch_alt": KEY_C,
 	"reload": KEY_R, "grenade": KEY_G, "melee": KEY_F, "weapon_1": KEY_1, "weapon_2": KEY_2, "gear": KEY_3, "weapon_3": KEY_4,
-	"use": KEY_E, "swap": KEY_X, "orders": KEY_Q, "map": KEY_M, "lamp": KEY_L,
+	"use": KEY_E, "swap": KEY_X, "orders": KEY_Q, "support": KEY_T, "map": KEY_M, "lamp": KEY_L,
 	"prone": KEY_Z, "lean": KEY_ALT,
 	"scores": KEY_TAB, "redeploy": KEY_K, "perf": KEY_F3, "pause": KEY_ESCAPE,
 }
@@ -16,7 +16,7 @@ const TITLES: Dictionary = {
 	"forward": "Forward", "back": "Back", "left": "Left", "right": "Right", "jump": "Jump or climb", "sprint": "Sprint",
 	"crouch": "Crouch, or slide when running", "prone": "Lie down", "lean": "Lean, held with left or right", "crouch_alt": "Crouch, second key", "reload": "Reload", "grenade": "Throw a grenade, hold to cook it; or drop bombs",
 	"melee": "Melee", "weapon_1": "Main weapon", "weapon_2": "Sidearm", "gear": "Throw or use gear: medic bag and so on", "weapon_3": "Special weapon: rocket launcher", "use": "Use vehicle, or revive",
-	"swap": "Change seat", "orders": "Spot, send squad, hold for orders", "map": "Map", "lamp": "Lamp", "scores": "Scores", "redeploy": "Redeploy",
+	"swap": "Change seat", "orders": "Tap to spot, hold for squad orders", "support": "Hold for support won on squad missions", "map": "Map", "lamp": "Lamp", "scores": "Scores", "redeploy": "Redeploy",
 }
 
 
@@ -74,6 +74,9 @@ static func code(action: String) -> int:
 
 
 static func key(action: String) -> String:
+	if pad and action == "support":
+		# There is no button to spare: it shares one with the orders wheel.
+		return "%s then %s" % [PAD_NAMES[PAD["orders"]], PAD_NAMES[PAD["next_weapon"]]]
 	if pad and PAD.has(action) and not PAD[action] is Array:
 		return PAD_NAMES[PAD[action]]
 	return keyboard_key(action)

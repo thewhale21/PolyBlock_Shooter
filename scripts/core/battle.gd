@@ -26,6 +26,7 @@ var fieldcraft: Fieldcraft
 var temper: Temper
 var rooms: Rooms
 var supplies: Supplies
+var support: Support
 
 ## How far everybody can see compared with a clear day.
 var sight: float = 1.0
@@ -49,7 +50,7 @@ func start(battle_config: BattleConfig) -> void:
 		rng.randomize()
 	arsenal = Arsenal.new()
 	map = MapData.new()
-	map.build(config.map_path, rng)
+	map.build(config.map_path, rng, config.dress)
 	Factions.choose(config.factions)
 	destruction = Destruction.new(self)
 	rules = MatchManager.new(self)
@@ -71,8 +72,10 @@ func start(battle_config: BattleConfig) -> void:
 	soldiers.populate()
 	leadership = Leadership.new(self)
 	supplies = Supplies.new(self)
+	support = Support.new(self)
 	_ray = PhysicsRayQueryParameters3D.new()
 	_ray.collision_mask = WORLD_LAYER
+	rules.mode.begin()
 
 
 func _physics_process(delta: float) -> void:
@@ -86,6 +89,7 @@ func _physics_process(delta: float) -> void:
 	leadership.tick()
 	gadgets.tick(delta)
 	supplies.tick()
+	support.tick()
 	temper.tick()
 	tally.tick()
 	rescue.tick(delta)

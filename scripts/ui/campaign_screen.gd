@@ -1,23 +1,32 @@
 class_name CampaignScreen
 extends Control
-## The war map: territories as buttons joined by roads. Beside it one panel with three pages: what to do next, the supply
-## depot, and the war itself. The story comes as pages over the top, whenever something has happened.
+## The war map: territories as buttons joined by roads. Beside it one panel with three pages: what to do next, this
+## chapter's squad missions, and the war itself. The supply depot opens over it. The story comes as pages over the top, whenever something has happened.
 
 signal fight_requested(config: BattleConfig)
 signal closed
 ## Another war was picked from the list; the path of its file.
 signal war_chosen(path: String)
 
-const MUTED: Color = Color(0.75, 0.78, 0.74)
-const GOLD: Color = Color(0.95, 0.80, 0.45)
+const MUTED: Color = UiKit.MUTED
+const GOLD: Color = UiKit.ACCENT
 const MAP_WIDTH: float = 0.62
-const TABS: Array = ["What next", "Supply depot", "This war"]
+const TABS: Array = ["What next", "Squad missions", "This war"]
+## What `chosen` says when the squad mission is on show and not a place.
+const MISSION: String = "mission"
+## For somebody who has never seen the map before.
+const HOW: Array = ["How the war works", "The war is told in five chapters. Each has two kinds of fighting.\n\nSquad missions are you and five others, on a small map, with a list of things to do. They carry the story, and each earns a perk for the big battles. There are three in a chapter, and a new one comes up as you take more places.\n\nBattles are the big ones. Pick a place at the end of a gold road and win there to take it. With enough places held and the missions done, you can attack the enemy headquarters and end the chapter.\n\nEach battle takes a day. The places you hold send you supplies every day. Spend them at the supply depot on tanks, aircraft and other help.\n\nLosing an attack costs you nothing you own, and the ground you gained stays yours for the next try.\n\nAfter you win, the enemy may try to take a place back. Your scouts warn you, and you can strike first or defend."]
 
 var war: Campaign
 var chosen: String = ""
 var nodes: Dictionary = {}
 var side: VBoxContainer
 var level_button: Button
+var depot_button: Button
+var mission_button: Button
+var depot: DepotScreen = null
+## A new war: explain it once the opening story has been read.
+var fresh: bool = false
 var tabs: Array[Button] = []
 var shown: int = 0
 var sources: Array = []
@@ -29,9 +38,9 @@ var looking_back: int = -1
 
 func setup(campaign: Campaign) -> void:
 	war = campaign
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	UiKit.screen(self)
 	var shade: ColorRect = ColorRect.new()
-	shade.color = Color(0.05, 0.07, 0.08, 0.78)
+	shade.color = Color(UiKit.INK, 0.86)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.show_behind_parent = true
 	add_child(shade)
@@ -45,6 +54,12 @@ func setup(campaign: Campaign) -> void:
 	corner.add_child(UiKit.button("The story so far", 17, _on_story))
 	level_button = UiKit.button("", 17, _on_level)
 	corner.add_child(level_button)
+	depot_button = UiKit.button("", 17, _on_depot)
+	corner.add_child(depot_button)
+	corner.add_child(UiKit.button("How it works", 17, _on_how))
+	mission_button = UiKit.primary("", 16, _on_mission)
+	mission_button.position = Vector2(30.0, 136.0)
+	add_child(mission_button)
 	var panel: PanelContainer = UiKit.panel(470.0)
 	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	panel.offset_left = -510.0
@@ -57,17 +72,23 @@ func setup(campaign: Campaign) -> void:
 	row.add_theme_constant_override("separation", 6)
 	box.add_child(row)
 	for i in range(TABS.size()):
-		var tab: Button = UiKit.button(TABS[i], 15, _on_tab.bind(i))
+		var tab: Button = UiKit.tab(TABS[i], 15, _on_tab.bind(i))
 		row.add_child(tab)
 		tabs.append(tab)
 	side = UiKit.column(10)
 	box.add_child(side)
-	chosen = war.threatened if war.threatened != "" else war.suggestion()
+	_choose()
 	refresh()
-	if war.battles == 0 and war.unread > 0:
+	fresh = war.battles == 0 and war.unread > 0
+	if fresh:
 		_on_level()
 	else:
 		_next_page()
+
+
+## What to look at first: a place under attack, then the squad mission, then the next battle.
+func _choose() -> void:
+	chosen = war.threatened if war.threatened != "" else (MISSION if war.mission_ready(war.next_mission()) else war.suggestion())
 
 
 func _place_nodes() -> void:
@@ -89,7 +110,9 @@ func _process(_delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
-		if page != null:
+		if depot != null:
+			_on_depot_closed()
+		elif page != null:
 			_on_page_read()
 		else:
 			_on_close()
@@ -100,9 +123,9 @@ func _spot(t: Dictionary) -> Vector2:
 
 
 func _draw() -> void:
-	var font: Font = ThemeDB.fallback_font
-	draw_string(font, Vector2(30.0, 100.0), "Chapter %d of %d: %s" % [war.front + 1, war.data["fronts"].size(), war.here()["name"]], HORIZONTAL_ALIGNMENT_LEFT, -1.0, 26, Color(0.95, 0.94, 0.88))
-	draw_string(font, Vector2(30.0, 124.0), "Blue is ours, orange is theirs. Gold roads are where you can attack.", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 14, MUTED)
+	var font: Font = UiKit.font()
+	draw_string(UiKit.heavy(), Vector2(30.0, 100.0), "Chapter %d of %d: %s" % [war.front + 1, war.data["fronts"].size(), war.here()["name"]], HORIZONTAL_ALIGNMENT_LEFT, -1.0, 26, Color(0.95, 0.94, 0.88))
+	draw_string(font, Vector2(30.0, 124.0), "Blue places are yours and orange are the enemy's. Gold roads lead to places you can attack.", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 14, MUTED)
 	for t in war.territories():
 		for other in t["links"]:
 			if str(other) > str(t["id"]):
@@ -118,8 +141,9 @@ func _draw() -> void:
 			draw_arc(at, 58.0, 0.0, TAU, 40, Color(1.0, 0.55, 0.25), 3.0)
 			draw_dashed_line(at, _spot(war.territory(war.target)), Color(1.0, 0.50, 0.22), 6.0, 14.0)
 			draw_string(font, at + Vector2(-70.0, 74.0), "Gathering to attack", HORIZONTAL_ALIGNMENT_CENTER, 140.0, 13, Color(1.0, 0.62, 0.35))
-		draw_circle(at, 46.0, Color(Factions.color(war.owner[id]), 0.55))
-		draw_string(font, at + Vector2(-70.0, 34.0), war.mission_of(id)["name"] if war.owner[id] == 1 else "Ours", HORIZONTAL_ALIGNMENT_CENTER, 140.0, 12, Color(0.96, 0.95, 0.90, 0.9))
+		draw_circle(at, 44.0, Color(Factions.color(war.owner[id]), 0.30))
+		draw_arc(at, 44.0, 0.0, TAU, 48, Color(Factions.color(war.owner[id]), 0.95), 2.5)
+		draw_string(font, at + Vector2(-70.0, 33.0), war.mission_of(id)["name"] if war.owner[id] == 1 else "Yours", HORIZONTAL_ALIGNMENT_CENTER, 140.0, 13, Color(0.96, 0.95, 0.90, 0.95))
 		if id == war.threatened or id == chosen:
 			draw_arc(at, 52.0, 0.0, TAU, 40, Color(1.0, 0.45, 0.3) if id == war.threatened else Color.WHITE, 4.0)
 
@@ -128,15 +152,19 @@ func refresh() -> void:
 	for child in side.get_children():
 		child.queue_free()
 	for i in range(tabs.size()):
-		tabs[i].modulate = Color(1.0, 0.92, 0.55) if i == shown else Color.WHITE
+		UiKit.mark(tabs[i], i == shown)
 	level_button.text = "Difficulty: %s" % Campaign.LEVELS[war.difficulty]["name"]
-	tabs[1].text = "Supply depot (%d)" % war.supplies
+	depot_button.text = "Supply depot (%d)" % war.supplies
+	var next: Dictionary = war.next_mission()
+	mission_button.visible = war.mission_ready(next)
+	if mission_button.visible:
+		mission_button.text = "Squad mission: " + str(next["name"])
 	for id in nodes:
 		nodes[id].modulate = Color(1.0, 0.85, 0.75) if war.owner[id] == 1 else Color(0.78, 0.90, 1.0)
 	if shown == 0:
 		_next_page_of_orders()
 	elif shown == 1:
-		_depot()
+		_all_missions()
 	else:
 		_about_war()
 
@@ -148,29 +176,102 @@ func _next_page_of_orders() -> void:
 		side.add_child(UiKit.label("The war is won.", 26, Color(0.75, 0.95, 0.72)))
 		side.add_child(_wrapped("Read the story again with the button on the left, or start a new war on the last page."))
 		return
-	side.add_child(UiKit.label("Day %d" % war.turn, 26))
+	side.add_child(UiKit.title("Day %d" % war.turn, 28))
 	side.add_child(_wrapped(_goal()))
+	_progress()
 	if war.threatened != "":
 		side.add_child(UiKit.label("%s is under attack" % war.territory(war.threatened)["name"], 20, Color(1.0, 0.7, 0.5)))
 		side.add_child(_wrapped(war.briefing(war.threatened)))
 		_kind_of_battle(war.threatened)
-		side.add_child(UiKit.button("Lead the defence", 20, _on_fight.bind(war.threatened)))
-		side.add_child(UiKit.button("Leave it to the garrison (%d%% hold)" % int(Campaign.GARRISON_ODDS * 100.0), 14, _on_garrison))
+		side.add_child(_wrapped("If it falls you can win it back later."))
+		side.add_child(UiKit.primary("Lead the defence", 20, _on_fight.bind(war.threatened)))
+		side.add_child(UiKit.button("Let them defend it without you (%d%% chance)" % int(Campaign.GARRISON_ODDS * 100.0), 14, _on_garrison))
+	elif chosen == MISSION:
+		_mission(war.next_mission())
 	elif chosen != "":
 		_place(war.territory(chosen))
+	_depot_note()
 	if not war.news.is_empty():
-		side.add_child(UiKit.label("Latest", 18))
+		UiKit.rule(side)
+		side.add_child(UiKit.heading("Latest"))
 		for i in range(maxi(0, war.news.size() - 3), war.news.size()):
 			side.add_child(_wrapped(war.news[i]))
+
+
+## How many places are held of those needed for the headquarters.
+func _progress() -> void:
+	var need: int = int(war.here().get("need", 1))
+	var line: HBoxContainer = UiKit.line_up(4)
+	side.add_child(line)
+	for i in range(need):
+		var block: ColorRect = ColorRect.new()
+		block.color = UiKit.ACCENT if i < war.held(0) else Color(1.0, 1.0, 1.0, 0.13)
+		block.custom_minimum_size = Vector2((414.0 - 4.0 * float(need - 1)) / float(need), 8.0)
+		line.add_child(block)
 
 
 ## The point of it all, in one sentence.
 func _goal() -> String:
 	var home: String = war.territory(war.here()["enemy_home"])["name"]
 	var need: int = int(war.here().get("need", 1))
+	if war.held(0) >= need and war.missions_left() > 0:
+		return "Your goal is %s, the enemy headquarters. You hold enough places. Finish this chapter's squad missions and you can attack it." % home
+	if war.held(0) < need and war.missions_left() > 0:
+		return "Your goal is %s, the enemy headquarters. To attack it you must hold %d places (you hold %d) and finish %d more squad mission%s." % [home, need, war.held(0), war.missions_left(), "" if war.missions_left() == 1 else "s"]
 	if war.held(0) < need:
-		return "Your goal: take %s, their headquarters here. You need %d places to reach it and hold %d. Win battles to take ground, one place at a time." % [home, need, war.held(0)]
-	return "Your goal: %s, their headquarters here, can now be reached. Take it to win this chapter." % home
+		return "Your goal is %s, the enemy headquarters. You must hold %d places before you can attack it. You hold %d." % [home, need, war.held(0)]
+	return "You can now attack %s, the enemy headquarters. Take it to win this chapter." % home
+
+
+## The squad mission waiting to be done.
+func _mission(m: Dictionary) -> void:
+	UiKit.rule(side)
+	side.add_child(UiKit.title("Squad mission: %s" % m["name"], 21))
+	side.add_child(_wrapped(str(m["goal"])))
+	side.add_child(UiKit.label("%s, %s   A small map, your squad of six" % [BattleConfig.HOURS[int(m["hour"])]["name"], str(BattleConfig.WEATHERS[int(m["weather"])]["name"]).to_lower()], 14, MUTED))
+	_perk(m, "You will earn: ")
+	side.add_child(_wrapped("Also: " + war.reward_text(m)))
+	side.add_child(_wrapped("Medals: Unseen (deal with a target before the alarm), Nobody lost, Quick work. Each is worth a supply."))
+	side.add_child(_wrapped("It does not use up a day, and you lose nothing if it fails."))
+	side.add_child(UiKit.primary("Read the orders", 20, _on_orders.bind(m["id"])))
+	if war.suggestion() != "":
+		side.add_child(UiKit.button("Fight for %s first" % war.territory(war.suggestion())["name"], 14, _on_node.bind(war.suggestion())))
+
+
+## The perk a mission brings, set off from the rest.
+func _perk(m: Dictionary, lead: String) -> void:
+	if not m.has("perk"):
+		return
+	side.add_child(UiKit.label(lead + str(m["perk"]["name"]), 16, GOLD))
+	side.add_child(_wrapped(str(m["perk"]["about"]).replace("KEY", Controls.key("support"))))
+
+
+## Every squad mission of the chapter, done or still to come.
+func _all_missions() -> void:
+	var list: Array = war.missions()
+	side.add_child(UiKit.title("Squad missions", 28))
+	side.add_child(_wrapped("Six of you, a small map and a list of things to do. Each one moves the story on and earns a perk you keep for the big battles."))
+	if list.is_empty():
+		side.add_child(_wrapped("There are none in this chapter."))
+	for m in list:
+		UiKit.rule(side)
+		var done: bool = war.missions_done.has(m["id"])
+		side.add_child(UiKit.title(str(m["name"]) + ("   (done)" if done else ""), 19))
+		if not done:
+			side.add_child(_wrapped(str(m["goal"])))
+			if m.has("perk"):
+				side.add_child(UiKit.label("Earns: " + str(m["perk"]["name"]), 15, GOLD))
+		if done:
+			_perk(m, "Earned: ")
+			var won: Array = war.medals.get(m["id"], [])
+			side.add_child(_wrapped("Medals: %s   (%d of %d)" % [", ".join(won) if not won.is_empty() else "none yet", won.size(), RaidMode.MEDALS.size()]))
+			side.add_child(UiKit.button("Play it again", 14, _on_orders.bind(m["id"])))
+		elif war.mission_ready(m):
+			side.add_child(UiKit.primary("Read the orders", 17, _on_orders.bind(m["id"])))
+		elif war.held(0) < int(m["at"]):
+			side.add_child(UiKit.label("Comes up when you hold %d places" % int(m["at"]), 14, GOLD))
+		else:
+			side.add_child(UiKit.label("Comes up after the one before it", 14, GOLD))
 
 
 func _place(t: Dictionary) -> void:
@@ -178,21 +279,23 @@ func _place(t: Dictionary) -> void:
 	var head: String = str(t["name"])
 	if id == war.suggestion():
 		head += "   (suggested)"
-	side.add_child(UiKit.label(head, 21))
+	UiKit.rule(side)
+	side.add_child(UiKit.title(head, 21))
 	side.add_child(_wrapped(war.briefing(id)))
 	if war.owner[id] == 0:
-		side.add_child(_wrapped("This is ours. It brings in supplies."))
+		side.add_child(_wrapped("This is yours. It sends you supplies every day."))
 		return
 	var sky: String = "%s, %s" % [BattleConfig.HOURS[int(t["hour"])]["name"], str(BattleConfig.WEATHERS[int(t["weather"])]["name"]).to_lower()]
-	side.add_child(UiKit.label("%s   Against: %s" % [sky, str(war.here().get("grade", "regulars")).to_lower()], 14, MUTED))
+	side.add_child(UiKit.label("%s   Enemy: %s" % [sky, str(war.here().get("grade", "regulars")).to_lower()], 14, MUTED))
 	_kind_of_battle(id)
+	side.add_child(UiKit.label("A small battle, ten to fifteen minutes" if war.is_small(id) else "A big battle, twenty minutes or more", 14, MUTED))
 	if war.can_attack(id):
-		side.add_child(UiKit.button("Attack " + str(t["name"]), 22, _on_fight.bind(id)))
+		side.add_child(UiKit.primary("Attack " + str(t["name"]), 20, _on_fight.bind(id)))
 		side.add_child(UiKit.label("Click another place on a gold road to go there instead.", 13, MUTED))
 	elif war.locked(id):
-		side.add_child(_wrapped("Hold %d places before you can reach it." % int(war.here().get("need", 1))))
+		side.add_child(_wrapped("Locked until you hold %d places%s." % [int(war.here().get("need", 1)), " and the squad missions are done" if war.missions_left() > 0 else ""]))
 	else:
-		side.add_child(_wrapped("Too far from your own ground. Take a place next to it first."))
+		side.add_child(_wrapped("You cannot reach this yet. Take a place next to it first."))
 
 
 ## What has to be done to win there.
@@ -205,27 +308,33 @@ func _kind_of_battle(id: String) -> void:
 
 # --- Supply depot --------------------------------------------------------------------------
 
-func _depot() -> void:
-	side.add_child(UiKit.label("%d supplies, and %d more each day" % [war.supplies, war.income()], 18))
-	side.add_child(_wrapped("What you buy here is kept for the whole war. More ground brings in more supplies."))
-	var grid: GridContainer = GridContainer.new()
-	grid.columns = 2
-	side.add_child(grid)
-	for row in war.data["shop"]:
-		var kind: String = row[0]
-		var owned: bool = war.fleet.has(kind)
-		var b: Button = UiKit.button("%s\n%s" % [_vehicle_name(kind), "In service" if owned else "%d supplies" % int(row[1])], 13, _on_buy.bind(kind))
-		b.disabled = owned or war.supplies < int(row[1])
-		b.custom_minimum_size = Vector2(200.0, 0.0)
-		grid.add_child(b)
-	for u in war.data.get("upgrades", []):
-		var bought: bool = war.perks.has(u["id"])
-		var line: Button = UiKit.button("%s: %s\n%s" % [u["name"], u["about"], "In service" if bought else "%d supplies" % int(u["price"])], 12, _on_perk.bind(u["id"]))
-		line.disabled = bought or war.supplies < int(u["price"])
-		side.add_child(line)
-	var more: Button = UiKit.button("Reserves for the next battle only, +20%% each (%d of %d)\n%d supplies" % [war.reserves, Campaign.MAX_RESERVES, Campaign.RESERVE_COST], 13, _on_reserves)
-	more.disabled = war.reserves >= Campaign.MAX_RESERVES or war.supplies < Campaign.RESERVE_COST
-	side.add_child(more)
+## A reminder beside the map of what could be bought.
+func _depot_note() -> void:
+	UiKit.rule(side)
+	side.add_child(UiKit.heading("Supply depot: %d supplies" % war.supplies))
+	var next: Array = war.advice()
+	if next.is_empty():
+		side.add_child(_wrapped("You have bought everything of use here."))
+	else:
+		var cost: int = war.cost_of(next[0])
+		side.add_child(_wrapped("You can afford the suggested one now: %s." % war.title_of(next[0]) if war.supplies >= cost else "Suggested next: %s, about %s away." % [war.title_of(next[0]), war.days_text(cost)]))
+	side.add_child(UiKit.button("Open the supply depot", 16, _on_depot))
+
+
+func _on_depot() -> void:
+	if depot != null:
+		return
+	depot = DepotScreen.new()
+	add_child(depot)
+	depot.setup(war)
+	depot.closed.connect(_on_depot_closed)
+
+
+func _on_depot_closed() -> void:
+	if depot != null:
+		depot.queue_free()
+		depot = null
+	refresh()
 
 
 # --- This war ------------------------------------------------------------------------------
@@ -235,6 +344,20 @@ func _about_war() -> void:
 	side.add_child(UiKit.label("%d battles, %d won     %d h %02d min in battle" % [war.battles, war.victories, int(war.played / 3600.0), int(war.played / 60.0) % 60], 14, MUTED))
 	side.add_child(_wrapped("The war is saved after every battle. The enemy gets better with every chapter; the difficulty moves the whole war up or down, and can be changed between battles."))
 	side.add_child(UiKit.button("Difficulty: %s" % Campaign.LEVELS[war.difficulty]["name"], 15, _on_level))
+	if not war.rewards().is_empty():
+		UiKit.rule(side)
+		side.add_child(UiKit.heading("Perks won on squad missions"))
+		var calls: Array = []
+		var always: Array = []
+		for m in war.rewards():
+			if m["perk"]["kind"] == "call":
+				calls.append(m["perk"]["name"])
+			else:
+				always.append(m["perk"]["name"])
+		if not calls.is_empty():
+			side.add_child(_wrapped("To call for, holding %s in a battle: %s" % [Controls.key("support"), ", ".join(calls)]))
+		if not always.is_empty():
+			side.add_child(_wrapped("Always on: " + ", ".join(always)))
 	if sources.size() > 1:
 		var names: Array = []
 		var current: int = 0
@@ -252,6 +375,9 @@ func _next_page() -> void:
 	var text: Array = war.next_page()
 	if not text.is_empty():
 		_show_page(text, [["Continue", _on_page_read]])
+	elif fresh:
+		fresh = false
+		_on_how()
 
 
 func _show_page(text: Array, actions: Array) -> void:
@@ -275,6 +401,11 @@ func _on_page_read() -> void:
 	_next_page()
 
 
+func _on_how() -> void:
+	looking_back = 0
+	_show_page(HOW, [["Back to the map", _on_page_read]])
+
+
 func _on_story() -> void:
 	if not war.pages.is_empty():
 		_turn_to(war.pages.size() - 1)
@@ -293,17 +424,10 @@ func _turn_to(index: int) -> void:
 
 # --- Buttons -------------------------------------------------------------------------------
 
-func _vehicle_name(kind: String) -> String:
-	for d in DataLoader.collect("vehicles.json", "vehicles", "id"):
-		if d["id"] == kind:
-			return str(d["name"])
-	return kind
-
-
 func _wrapped(text: String) -> Label:
 	var l: Label = UiKit.label(text, 15, MUTED)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(410.0, 0.0)
+	l.custom_minimum_size = Vector2(414.0, 0.0)
 	return l
 
 
@@ -324,19 +448,25 @@ func _on_fight(id: String) -> void:
 	fight_requested.emit(war.config_for(id))
 
 
+func _on_mission() -> void:
+	_on_node(MISSION)
+
+
+## The orders for a squad mission, as a page of the story, with the choice to go.
+func _on_orders(id: String) -> void:
+	for m in war.missions():
+		if m["id"] == id:
+			looking_back = 0
+			_show_page([m["name"], m["brief"]], [["Start the mission", _on_go.bind(id)], ["Not now", _on_page_read]])
+
+
+func _on_go(id: String) -> void:
+	fight_requested.emit(war.mission_config(id))
+
+
 func _on_garrison() -> void:
 	war.leave_to_garrison()
-	chosen = war.suggestion()
-	refresh()
-
-
-func _on_buy(kind: String) -> void:
-	war.buy(kind)
-	refresh()
-
-
-func _on_perk(id: String) -> void:
-	war.buy_perk(id)
+	_choose()
 	refresh()
 
 
@@ -346,7 +476,7 @@ func _on_level() -> void:
 	for i in range(Campaign.LEVELS.size()):
 		var l: Dictionary = Campaign.LEVELS[i]
 		lines.append("%s.  %s" % [l["name"], l["about"]])
-		actions.append([str(l["name"]) + ("   (now)" if i == war.difficulty else ""), _on_level_picked.bind(i)])
+		actions.append([str(l["name"]) + ("   (now)" if i == war.difficulty else ""), _on_level_picked.bind(i), i == war.difficulty])
 	_show_page(["How hard should it be?", "\n".join(lines) + "\n\nWhichever you pick, each chapter is harder than the one before. You can change this between battles."], actions)
 
 
@@ -363,11 +493,6 @@ func _on_source(index: int) -> void:
 		war_chosen.emit(sources[index]["path"])
 
 
-func _on_reserves() -> void:
-	war.buy_reserves()
-	refresh()
-
-
 func _on_restart() -> void:
 	# Hours of play are at stake, so ask twice.
 	if not sure:
@@ -378,8 +503,9 @@ func _on_restart() -> void:
 	war.begin(war.difficulty)
 	shown = 0
 	_place_nodes()
-	chosen = war.suggestion()
+	_choose()
 	refresh()
+	fresh = true
 	_on_level()
 
 

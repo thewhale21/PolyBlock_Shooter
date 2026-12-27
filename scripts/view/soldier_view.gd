@@ -201,7 +201,7 @@ func _draw(s: Soldier, delta: float, follow: float, ease_in: float, near: float)
 	layer.set_instance_transform(i, place)
 	layer.set_instance_custom_data(i, info)
 	layer.set_instance_color(i, mood)
-	if gap > GUN_RANGE or on_gun or (ride != null and s.seat == 0):
+	if gap > GUN_RANGE or s.captive or on_gun or (ride != null and s.seat == 0):
 		return
 	var rack: Dictionary = guns[shape_ids[w.def.id]]
 	var j: int = rack["used"]

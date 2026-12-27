@@ -94,7 +94,7 @@ func tick() -> void:
 func errand(s: Soldier) -> Variant:
 	if s.style == Style.TEAM or s.style == Style.RUSHER or s.style == Style.CAREFUL:
 		return null
-	if s.squad.led or s.squad.leader != null or s.squad.point == null or s.patient != null or s.board != null:
+	if s.squad.led or s.squad.kept or s.squad.leader != null or s.squad.point == null or s.patient != null or s.board != null:
 		s.errand = null
 		return null
 	var now: float = battle.now

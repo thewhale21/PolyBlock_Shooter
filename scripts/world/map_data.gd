@@ -69,6 +69,8 @@ var _wall: bool = false
 ## What the next boxes are made of and which part of a wall they are. Only Scenery cares.
 var _look: String = "concrete"
 var _part: String = ""
+## Concrete, tinted a little towards the colours of the region.
+var _block: Color = CONCRETE
 ## Above zero while an upper storey is being built: how far off the ground its floor is.
 var _lift: float = 0.0
 var _loft: Dictionary = {}
@@ -76,9 +78,12 @@ var _box_index: Dictionary = {}
 var _tree_index: Dictionary = {}
 
 
-func build(path: String, rng: RandomNumberGenerator) -> void:
+## `dress` names another map whose colours, trees and light to use instead of its own.
+func build(path: String, rng: RandomNumberGenerator, dress: String = "") -> void:
 	_rng = rng
 	def = DataLoader.read_json(path)
+	if dress != "" and FileAccess.file_exists("res://data/maps/" + dress + ".json"):
+		def["theme"] = DataLoader.read_json("res://data/maps/" + dress + ".json").get("theme", {})
 	title = str(def["name"])
 	size = float(def["size"])
 	half = size * 0.5
@@ -86,6 +91,10 @@ func build(path: String, rng: RandomNumberGenerator) -> void:
 	if def.has("water"):
 		water = float(def["water"])
 	tree_height = float(TREE_HEIGHTS.get(str(def.get("theme", {}).get("tree", "pine")), 7.4))
+	var paints: Array = def.get("theme", {}).get("walls", [])
+	if not paints.is_empty():
+		var c: Array = paints[0]
+		_block = CONCRETE.lerp(Color(float(c[0]), float(c[1]), float(c[2])), 0.45)
 	nav = NavGrid.new()
 	nav.setup(size)
 	vehicle_nav = NavGrid.new()
@@ -119,7 +128,7 @@ func _read_layout() -> void:
 			continue
 		_pads.append([float(p["x"]), float(p["z"]), float(p["r"]) + 10.0, 24.0, null])
 	for b in def["bases"]:
-		_pads.append([float(b["x"]), float(b["z"]), 26.0, 24.0, null])
+		_pads.append([float(b["x"]), float(b["z"]), float(b.get("r", 26.0)), 24.0, null])
 	# Planes get a level strip in front of their stand, all at the height of the stand.
 	for v in def.get("vehicles", []):
 		if v.has("clear"):
@@ -409,6 +418,15 @@ func air_contacts(p: Vector3, radius: float) -> Array:
 	return out
 
 
+## Each region has its own wall colours, and neighbours do not always match.
+func _house_paint(x: float, z: float) -> Color:
+	var paints: Array = def.get("theme", {}).get("walls", [])
+	if paints.is_empty():
+		return WALL
+	var c: Array = paints[posmod(int(x * 0.5) * 7 + int(z * 0.5) * 13, paints.size())]
+	return Color(float(c[0]), float(c[1]), float(c[2]))
+
+
 func _add_structure(e: Array) -> void:
 	var kind: String = str(e[0])
 	var x: float = snappedf(float(e[1]), 2.0)
@@ -429,7 +447,8 @@ func _add_structure(e: Array) -> void:
 	_loft = {}
 	if kind == "house":
 		_hp = 170.0
-		_building(o, turned, w, d, 3.0 if maxf(w, d) >= 14.0 else 2.7, WALL, TRIM, true, 2 if minf(w, d) >= 10.0 else 1)
+		var paint: Color = _house_paint(x, z)
+		_building(o, turned, w, d, 3.0 if maxf(w, d) >= 14.0 else 2.7, paint, TRIM, true, 2 if minf(w, d) >= 10.0 else 1)
 	elif kind == "warehouse":
 		_hp = 230.0
 		_building(o, turned, w, d, 5.0, METAL, RUST, true)
@@ -446,7 +465,7 @@ func _add_structure(e: Array) -> void:
 	elif kind == "apartment":
 		_hp = 300.0
 		_begin_loft(o, turned, w, d, 2.2)
-		_building(o, turned, w, d, 3.2, CONCRETE, STONE, false)
+		_building(o, turned, w, d, 3.2, _block, STONE, false)
 		var floors: int = int(e[6]) if e.size() > 6 else 3
 		_flight(o, turned, 0.0, 3.4)
 		for level in range(floors):
@@ -458,12 +477,12 @@ func _add_structure(e: Array) -> void:
 				_floor(o, turned, w * 0.5 + 0.3, d * 0.5 + 0.3, y + 2.95, 0.3, STONE)
 				_parapet(o, turned, w * 0.5 + 0.3, d * 0.5 + 0.3, y + 3.1, STONE, true)
 			else:
-				_floor(o, turned, w * 0.5 + 0.25, d * 0.5 + 0.25, y + 2.9, 0.2, CONCRETE.darkened(0.12))
+				_floor(o, turned, w * 0.5 + 0.25, d * 0.5 + 0.25, y + 2.9, 0.2, _block.darkened(0.12))
 	elif kind == "bunker":
 		_begin_loft(o, turned, w, d, 1.55)
-		_building(o, turned, w, d, 2.6, CONCRETE.darkened(0.1), CONCRETE.darkened(0.2), false)
+		_building(o, turned, w, d, 2.6, _block.darkened(0.1), _block.darkened(0.2), false)
 		_flight(o, turned, 0.0, 2.8)
-		_parapet(o, turned, w * 0.5 + 0.45, d * 0.5 + 0.45, 2.8, CONCRETE.darkened(0.14), true)
+		_parapet(o, turned, w * 0.5 + 0.45, d * 0.5 + 0.45, 2.8, _block.darkened(0.14), true)
 	elif kind == "sandbags":
 		_hp = 260.0
 		_box(o, turned, Vector3(0, 0.3, 0), Vector3(w, 1.5, 0.8), SAND)
@@ -649,10 +668,15 @@ func _building(o: Vector3, turned: bool, w: float, d: float, h: float, wall: Col
 	_slab = false
 	if not pitched:
 		return
+	var pitch: float = float(def.get("theme", {}).get("pitch", 1.0))
 	var roof_size: Vector3 = Vector3(w + 1.2, 1.0 + h * 0.35, d + 1.2)
 	if turned:
 		roof_size = Vector3(d + 1.2, 1.0 + h * 0.35, w + 1.2)
+	roof_size = Vector3(roof_size.x, roof_size.y * pitch, roof_size.z)
 	groups[_group]["roof"] = {"c": o + Vector3(0, top + 0.2, 0), "s": roof_size, "color": trim.darkened(0.1)}
+	if def.get("theme", {}).has("roof"):
+		var tile: Array = def["theme"]["roof"]
+		groups[_group]["roof"]["tile"] = Color(float(tile[0]), float(tile[1]), float(tile[2]))
 
 
 func _wall_run(o: Vector3, turned: bool, along_z: bool, offset: float, n: int, h: float, wall: Color, trim: Color, door_side: int) -> void:
@@ -791,7 +815,7 @@ func _window_post(o: Vector3, turned: bool, along_z: bool, offset: float, mid: f
 func _flat_storey(o: Vector3, turned: bool, w: float, d: float, y: float, level: int) -> void:
 	_slab = true
 	_lift = y
-	var tone: Color = CONCRETE.darkened(0.05 * float(level % 2))
+	var tone: Color = _block.darkened(0.05 * float(level % 2))
 	for run in range(4):
 		var along_z: bool = run >= 2
 		var side: float = -1.0 if run % 2 == 0 else 1.0

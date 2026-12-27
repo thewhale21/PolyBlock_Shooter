@@ -28,7 +28,7 @@ func tick() -> void:
 	_update_offensive()
 	for q in squads:
 		q.update(battle.now)
-		if q.led:
+		if q.led or q.kept:
 			continue
 		if q.point != null and q.order == Squad.Order.ATTACK and q.point.team == team:
 			q.next_order = minf(q.next_order, battle.now + 6.0)

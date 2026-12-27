@@ -25,7 +25,7 @@ var gave: String = ""
 func setup(owner_battle: Battle, owner_player: Player) -> void:
 	battle = owner_battle
 	player = owner_player
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	UiKit.screen(self)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for s in battle.soldiers.all:
 		if s.team == 1:
@@ -45,7 +45,8 @@ func setup(owner_battle: Battle, owner_player: Player) -> void:
 		["Grenades", "Three of them are bunched up behind cover. Aim above them and tap %s to throw a grenade. Hold the key and the fuse burns in your hand, so it goes off sooner. Not too long." % _k("grenade"), _range.bind([[3.0, -8.0], [5.0, -9.0], [4.0, -6.5]], 4.0, 18.0), _all_down],
 		["Spotting", "Look at the far figure and tap %s to mark it for your whole side." % _k("orders"), _range.bind([[2.0, -60.0]], 0.0, 12.0), _spotted],
 		["Giving orders", "Hold %s for the command wheel, move the mouse to an order, and let go." % _k("orders"), _stay, _gave_order],
-		["Sending the squad", "Look at the marker over The Yard and tap %s. Your squad goes there." % _k("orders"), _stay, _sent],
+		["Sending the squad", "Look at the marker over The Yard, hold %s, point at Attack there and let go. Defend there works the same way." % _k("orders"), _stay, _sent],
+		["Calling for support", "Squad missions in the campaign earn you support for the big battles. Hold %s, point at Supply drop and let go. It lands where you are looking." % _k("support"), _stay, _called],
 		["Medic", "A friend is down. Stand over them and press %s." % _k("use"), _wounded, _helped],
 		["Rockets", "Press %s for the launcher and destroy the car. Aim a little high." % _k("weapon_3"), _armour, _car_gone],
 		["Driving", "Get in the scout car with %s and drive to the marker." % _k("use"), _drive, _drove],
@@ -229,6 +230,10 @@ func _spotted() -> bool:
 	return targets.is_empty() or targets[0].marked_until > battle.now
 
 
+func _called() -> bool:
+	return battle.support.calls_left < battle.config.call_limit
+
+
 func _gave_order() -> bool:
 	return gave != ""
 
@@ -274,7 +279,7 @@ func _landed() -> bool:
 func _draw() -> void:
 	if at < 0 or at >= steps.size():
 		return
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = UiKit.font()
 	var wide: float = minf(760.0, size.x - 40.0)
 	var box: Rect2 = Rect2(Vector2((size.x - wide) * 0.5, 74.0), Vector2(wide, 96.0))
 	draw_rect(box, INK)

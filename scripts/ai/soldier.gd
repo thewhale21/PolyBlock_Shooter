@@ -7,6 +7,10 @@ enum State { ADVANCE, ENGAGE, COVER, RETREAT }
 var id: int = 0
 var team: int = 0
 var is_player: bool = false
+## Held prisoner: sits still, cannot be hurt and is nobody's target.
+var captive: bool = false
+## A name of their own, for people in the story.
+var known_as: String = ""
 var alive: bool = false
 var respawn_at: float = 0.0
 
@@ -226,6 +230,8 @@ const NAMES: Array = ["Abara", "Aldous", "Amsel", "Baptiste", "Barros", "Bellamy
 
 
 func title() -> String:
+	if known_as != "":
+		return known_as
 	return "You" if is_player else role + " " + NAMES[(id * 23 + 5) % NAMES.size()]
 
 

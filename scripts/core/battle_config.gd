@@ -28,6 +28,8 @@ const CREWS: Array = ["Mixed", "By the book", "Careful", "Reckless"]
 
 var mode: String = "conquest"
 var map_path: String = "res://data/maps/harrow_valley.json"
+## The map whose colours, trees and light this one borrows, by file name; empty for its own.
+var dress: String = ""
 ## Soldiers on each side; the two can differ.
 var soldiers: Array = [48, 48]
 var squad_size: int = 6
@@ -63,6 +65,13 @@ var briefing: Array = []
 var last_stand_ease: float = 1.0
 ## Things won in the campaign that help the player's side: "mortars", "workshops", "scouts".
 var perks: Array = []
+## Help the player can call for in this battle: how many times each, by id. See Support.
+var calls: Dictionary = {}
+## How many calls the player may make in one battle, whichever they are, and how often the enemy's guns answer.
+var call_limit: int = 3
+var enemy_guns: int = 0
+## The squad mission being played, from missions.json, or empty.
+var raid: Dictionary = {}
 ## A side whose soldiers stand still, for training. -1 for neither.
 var dormant: int = -1
 ## Time of day and weather, as indexes into the lists above.

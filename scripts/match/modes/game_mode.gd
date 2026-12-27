@@ -4,16 +4,16 @@ extends RefCounted
 ## To add one: extend this class and add it to `create` and `LIST`.
 
 const LIST: Array = [
-	{"id": "conquest", "name": "Conquest", "about": "Hold objectives to drain the enemy's tickets."},
-	{"id": "deathmatch", "name": "Team Deathmatch", "about": "No objectives. Every loss costs a ticket."},
-	{"id": "defence", "name": "Point Defence", "about": "Your side holds everything. Survive the assault."},
-	{"id": "assault", "name": "Assault", "about": "The enemy holds everything. Take it all before your tickets run out."},
-	{"id": "breakthrough", "name": "Breakthrough", "about": "Push the enemy back one sector at a time. Each sector taken brings reinforcements."},
-	{"id": "holdline", "name": "Hold the Line", "about": "The enemy attacks sector by sector. Stop them before the last one falls."},
-	{"id": "frontline", "name": "Front Line", "about": "One front, pushed back and forth. Only the objectives beside it can be taken."},
-	{"id": "flashpoint", "name": "Flashpoint", "about": "One objective at a time. Hold it to drain the enemy until the fight moves on."},
-	{"id": "sabotage", "name": "Sabotage", "about": "Take a target to set a charge, then guard it until it goes off."},
-	{"id": "sandbox", "name": "Sandbox", "about": "Endless war. Pause to place vehicles where you stand."},
+	{"id": "conquest", "name": "Conquest", "about": "Hold more objectives than the enemy. The side with fewer slowly runs out of reinforcements."},
+	{"id": "deathmatch", "name": "Team Deathmatch", "about": "No objectives. Each soldier lost costs a reinforcement, and the first side to run out loses."},
+	{"id": "defence", "name": "Point Defence", "about": "Your side starts with every objective. Keep the last one until the time runs out."},
+	{"id": "assault", "name": "Assault", "about": "The enemy holds every objective. Take them in order before you run out of reinforcements."},
+	{"id": "breakthrough", "name": "Breakthrough", "about": "Take every objective in a sector to open the next one. Each sector brings you more reinforcements."},
+	{"id": "holdline", "name": "Hold the Line", "about": "The enemy attacks sector by sector. Keep them out of the last one until the time runs out."},
+	{"id": "frontline", "name": "Front Line", "about": "One front, pushed back and forth. Only the objectives beside it can be taken. Push it to the far end to win."},
+	{"id": "flashpoint", "name": "Flashpoint", "about": "One objective matters at a time, and it moves every three minutes. Hold it to wear the enemy down."},
+	{"id": "sabotage", "name": "Sabotage", "about": "Take a target to set a charge, then guard it for 45 seconds until it goes off. Destroy them all."},
+	{"id": "sandbox", "name": "Sandbox", "about": "An endless battle that nobody wins. Pause to place vehicles where you stand."},
 ]
 
 var rules: MatchManager
@@ -36,6 +36,8 @@ static func create(id: String, owner_rules: MatchManager) -> GameMode:
 		mode = FrontlineMode.new()
 	elif id == "flashpoint":
 		mode = FlashpointMode.new()
+	elif id == "raid":
+		mode = RaidMode.new()
 	elif id == "sandbox":
 		mode = SandboxMode.new()
 	else:
@@ -139,6 +141,70 @@ func respawn_extra(_team: int) -> float:
 ## How far an attack got, in whole sectors, for the campaign.
 func ground_taken() -> int:
 	return 0
+
+
+## Called once every system exists.
+func begin() -> void:
+	pass
+
+
+func squad_size(_team: int) -> int:
+	return rules.battle.config.squad_size
+
+
+## How long the fallen can still be helped up. Zero for not at all.
+func rescue_window(_team: int) -> float:
+	return Rescue.WINDOW
+
+
+## Whether anybody can help the fallen up, not only a medic.
+func everyone_helps() -> bool:
+	return false
+
+
+## What a hit does to somebody, against the usual.
+func hurts(_s: Soldier) -> float:
+	return 1.0
+
+
+## Whether there are mortars to call on.
+func has_guns() -> bool:
+	return true
+
+
+## How far a soldier sees, against the usual.
+func sight_of(_s: Soldier) -> float:
+	return 1.0
+
+
+func holds_fire(_s: Soldier) -> bool:
+	return false
+
+
+## Something here to be done by holding the use key, or an empty dictionary.
+func task_near(_who: Soldier) -> Dictionary:
+	return {}
+
+
+func task_words(_step: Dictionary) -> String:
+	return ""
+
+
+func task_share(_step: Dictionary) -> float:
+	return 0.0
+
+
+func toil(_step: Dictionary, _dt: float) -> bool:
+	return false
+
+
+func rest() -> void:
+	pass
+
+
+## What the deploy screen says instead of its usual line, or "".
+func deploy_note() -> String:
+	return ""
 
 
 ## The share of its squads a team should keep at an objective, from 0 to 1. Negative leaves it to the commander, which is

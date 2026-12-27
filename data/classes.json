@@ -2,7 +2,7 @@
   "classes": [
     {"id": "assault", "name": "Assault", "about": "Leads the attack. Extra grenades and half as much ammunition again.", "launcher": false, "frags": 4,
      "guns": [["ar", 1], ["lmg", 2], ["br", 4], ["hmg", 7]], "gear": [["ammo", 1], ["mines", 5]]},
-    {"id": "medic", "name": "Medic", "about": "Gets fallen friends back on their feet: stand over them and press the vehicle key.", "launcher": false, "frags": 3,
+    {"id": "medic", "name": "Medic", "about": "Gets fallen friends back on their feet: stand over them and press the use key.", "launcher": false, "frags": 3,
      "guns": [["smg", 1], ["shotgun", 2], ["carbine", 4], ["pdw", 7]], "gear": [["medic", 1], ["ammo", 5]]},
     {"id": "engineer", "name": "Engineer", "about": "Always carries the rocket launcher. Repairs mend half a vehicle at a time.", "launcher": true, "frags": 3,
      "guns": [["carbine", 1], ["shotgun", 2], ["smg", 4], ["autoshotgun", 7]], "gear": [["repair", 1], ["mines", 3]]},

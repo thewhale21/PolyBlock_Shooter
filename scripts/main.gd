@@ -24,6 +24,7 @@ var orbit: float = 0.0
 var pacer: Pacer
 var tuning: bool = false
 var training: Training
+var music: Music
 
 
 func _ready() -> void:
@@ -51,6 +52,8 @@ func _ready() -> void:
 		add_child(bench)
 		bench.run()
 		return
+	music = Music.new()
+	add_child(music)
 	pacer = Pacer.new()
 	add_child(pacer)
 	pacer.reset()
@@ -99,12 +102,13 @@ func _on_test_map(path: String) -> void:
 
 func show_menu() -> void:
 	testing_map = false
-	if war != null:
-		war.fighting = ""
+	_leave_battle()
 	_build_backdrop()
 	menu = MainMenu.new()
 	if last_config != null and last_config.fleets.is_empty():
 		menu.config = last_config
+	menu.fought = last_config != null
+	_tell_of_war()
 	menu.start_requested.connect(start_battle)
 	menu.campaign_requested.connect(show_campaign)
 	menu.editor_requested.connect(show_editor)
@@ -113,6 +117,28 @@ func show_menu() -> void:
 	menu.tune_requested.connect(_tune)
 	menu.training_requested.connect(start_training)
 	layer.add_child(menu)
+
+
+## How the campaign stands, for the front page.
+func _tell_of_war() -> void:
+	if war == null:
+		var kept: Campaign = Campaign.new()
+		if not kept.load_file():
+			return
+		war = kept
+	menu.war_begun = war.battles > 0
+	if war.won_war:
+		menu.war_title = "The war is won"
+		menu.war_note = "Read the story again, or start a new war."
+		return
+	menu.war_title = "Chapter %d: %s" % [war.front + 1, war.here()["name"]]
+	menu.war_note = "Day %d. %d of %d places held. %s difficulty." % [war.turn, war.held(0), war.territories().size(), Campaign.LEVELS[war.difficulty]["name"]]
+	if war.threatened == "" and war.mission_ready(war.next_mission()):
+		menu.war_note += " Next: %s, a squad mission." % war.next_mission()["name"]
+		return
+	var next: String = war.threatened if war.threatened != "" else war.suggestion()
+	if next != "":
+		menu.war_note += " %s: %s." % ["Under attack" if war.threatened != "" else "Next", war.territory(next)["name"]]
 
 
 func _build_backdrop() -> void:
@@ -125,6 +151,7 @@ func _build_backdrop() -> void:
 	backdrop.time_limit = 99999.0
 	if last_config != null:
 		backdrop.map_path = last_config.map_path
+		backdrop.dress = last_config.dress
 		backdrop.hour = last_config.hour
 		backdrop.weather = last_config.weather
 	_build_battle(backdrop)
@@ -190,6 +217,8 @@ func start_training() -> void:
 	config.difficulty = 0
 	config.invincible = true
 	config.dormant = 1
+	config.calls = {"drop": 9}
+	config.call_limit = 9
 	_build_battle(config)
 	training = Training.new()
 	layer.add_child(training)
@@ -211,6 +240,18 @@ func start_battle(config: BattleConfig) -> void:
 	get_tree().paused = false
 	last_config = config
 	_build_battle(config)
+
+
+## Walking out of a campaign battle costs nothing: the ground won so far is waiting there next time.
+func _leave_battle() -> void:
+	if war != null and war.fighting != "" and battle != null and not battle.rules.over:
+		war.stop_battle(battle.rules.mode.ground_taken())
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_leave_battle()
+		Progress.save_file()
 
 
 func _clear() -> void:
@@ -242,6 +283,8 @@ func _build_battle(config: BattleConfig) -> void:
 	battle = Battle.new()
 	world.add_child(battle)
 	battle.start(config)
+	if music != null:
+		music.follow(battle)
 	map_view = MapView.new()
 	world.add_child(map_view)
 	map_view.setup(battle)
@@ -252,6 +295,10 @@ func _build_battle(config: BattleConfig) -> void:
 	var soldier_view: SoldierView = SoldierView.new()
 	world.add_child(soldier_view)
 	soldier_view.setup(battle)
+	if config.mode == "raid":
+		var targets: RaidView = RaidView.new()
+		world.add_child(targets)
+		targets.setup(battle)
 	effects = Effects.new()
 	world.add_child(effects)
 	effects.setup(battle)
@@ -368,6 +415,10 @@ func _show_deploy() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+func _left(team: int) -> String:
+	return "no limit" if battle.rules.mode.unlimited(team) else str(battle.rules.tickets[team])
+
+
 func _on_finished(winner: int, reason: String) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	deploy.visible = false
@@ -376,7 +427,10 @@ func _on_finished(winner: int, reason: String) -> void:
 	if winner >= 0:
 		title = "Victory" if winner == mine else "Defeat"
 	var s: Soldier = battle.soldiers.player
-	var body: String = "%s.\n\n%s %d tickets, %s %d tickets\nYour kills %d, deaths %d, captures %d\nObjectives changed hands %d times\n\n%s" % [reason, Factions.short_name(0), battle.rules.tickets[0], Factions.short_name(1), battle.rules.tickets[1], s.kills, s.deaths, s.captures, battle.rules.changes, battle.tally.report()]
+	var body: String = "%s.\n\nReinforcements left: %s %s, %s %s\nYou: %d kills, %d deaths, %d objectives taken\n%s" % [reason, Factions.short_name(0), _left(0), Factions.short_name(1), _left(1), s.kills, s.deaths, s.captures, battle.tally.report()]
+	if war != null and battle.config.mode == "raid":
+		_mission_over(winner == mine, reason)
+		return
 	if war != null and war.fighting != "":
 		var finished_front: Dictionary = war.here()
 		var verdict: String = war.battle_over(winner == mine, battle.now, battle.rules.mode.ground_taken())
@@ -397,6 +451,26 @@ func _on_finished(winner: int, reason: String) -> void:
 		_show_message(title, body, Factions.color(winner), [["Back to the map editor", show_editor], ["Main menu", show_menu]])
 		return
 	_show_message(title, body, Factions.color(winner), [["Fight again", start_battle.bind(battle.config)], ["Main menu", show_menu]])
+
+
+## A squad mission has ended: the story goes on, or it can be tried again.
+func _mission_over(won: bool, reason: String) -> void:
+	var s: Soldier = battle.soldiers.player
+	var id: String = battle.config.raid["id"]
+	var replay: bool = war.missions_done.has(id)
+	var medals: Array = battle.rules.mode.medals()
+	war.mission_over(id, won, battle.now, medals)
+	var body: String = "%s.\n\n%d of %d orders carried out\nYou: %d kills, %d deaths\n%s" % [reason, battle.rules.mode.ground_taken(), battle.rules.points.size(), s.kills, s.deaths, battle.tally.report()]
+	if won:
+		body = "Medals: %s\n\n%s" % [", ".join(medals) if not medals.is_empty() else "none this time", body]
+	if won and not replay:
+		body = "%s\n\n%s" % ["\n".join(war.news.slice(maxi(0, war.news.size() - 3))), body]
+	elif not won:
+		body = "Nothing is lost. The mission is still there to be done.\n\n%s" % body
+	var actions: Array = [["Back to the war map", show_campaign]]
+	if not won:
+		actions.push_front(["Try again", start_battle.bind(war.mission_config(id))])
+	_show_message("Mission complete" if won else "Mission failed", body, Factions.color(battle.config.player_team if won else 1 - battle.config.player_team), actions)
 
 
 func _show_message(title: String, body: String, color: Color, actions: Array, content: Control = null) -> void:
@@ -424,7 +498,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _show_pause() -> void:
-	_show_message("Paused", "", Color.WHITE, _pause_actions())
+	var note: String = "You can stop at any time. Ground won in an attack is kept for when you come back." if war != null and war.fighting != "" else ""
+	_show_message("Paused", note, Color.WHITE, _pause_actions())
 
 
 func _show_settings() -> void:
@@ -458,8 +533,12 @@ func _pause_actions() -> Array:
 	actions.append(["Controls", _show_controls])
 	if testing_map:
 		actions.append(["Back to the map editor", show_editor])
+	if battle.config.mode == "raid":
+		actions.append(["Call off the mission", _retreat])
 	if war != null and war.fighting != "":
 		actions.append(["Retreat (counts as a defeat)", _retreat])
+	if war != null and war.fighting != "":
+		actions.append(["Stop here and go to the war map", _stop_here])
 	actions.append(["Main menu", show_menu])
 	actions.append(["Quit", _quit])
 	return actions
@@ -535,11 +614,17 @@ func _resume() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+func _stop_here() -> void:
+	_leave_battle()
+	show_campaign()
+
+
 func _quit() -> void:
+	_leave_battle()
 	Progress.save_file()
 	get_tree().quit()
 
 
 func _retreat() -> void:
 	get_tree().paused = false
-	battle.rules.finish(1 - battle.config.player_team, "You ordered a retreat")
+	battle.rules.finish(1 - battle.config.player_team, "You called it off" if battle.config.mode == "raid" else "You ordered a retreat")

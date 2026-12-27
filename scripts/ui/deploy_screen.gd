@@ -1,18 +1,24 @@
 class_name DeployScreen
 extends Control
-## Shown while the player is out of the fight: choose a weapon, then click a friendly position on the battlefield.
+## Shown while the player is out of the fight: what you carry on the left, vehicles on the right, and friendly places to
+## click on the battlefield between them. The full loadout screen opens over it.
 
 signal deploy_requested(where: Vector3, primary: String)
 signal vehicle_requested(v: Vehicle, primary: String)
 signal seat_requested(v: Vehicle, seat: int, primary: String)
 
 var battle: Battle
-## One menu per part of the kit: the gun, what is fitted to it, and the rest.
-var menus: Dictionary = {}
+var kit_panel: PanelContainer
+var ride_panel: PanelContainer = null
+## The loadout screen and what it lies on.
+var cover: Control
+var loadout: LoadoutPanel
+var stage: GunStage
 var tabs: Array[Button] = []
+var gun_name: Label
 var details: Label
+var extras: Label
 var about_job: Label
-var about_gear: Label
 var standing: Label
 var status: Label
 var shown_level: int = 0
@@ -26,45 +32,9 @@ var beacon_button: Button
 
 func setup(owner_battle: Battle) -> void:
 	battle = owner_battle
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	UiKit.screen(self)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var panel: PanelContainer = UiKit.panel(330.0)
-	panel.position = Vector2(30.0, 84.0)
-	add_child(panel)
-	var box: VBoxContainer = UiKit.column(6)
-	panel.add_child(box)
-	box.add_child(UiKit.label("Deploy", 26))
-	status = UiKit.label("", 16)
-	box.add_child(status)
-	var row: GridContainer = GridContainer.new()
-	row.columns = 4
-	box.add_child(row)
-	for job in Progress.classes():
-		var tab: Button = UiKit.button(job["name"], 13, _on_class.bind(job["id"]))
-		row.add_child(tab)
-		tabs.append(tab)
-	about_job = _small(box)
-	standing = UiKit.label("", 14, Color(0.75, 0.92, 0.72))
-	box.add_child(standing)
-	var pairs: GridContainer = GridContainer.new()
-	pairs.columns = 2
-	for key in ["guns", "sidearms", "gear", "sights", "muzzles", "unders", "clips", "camos", "grenades"]:
-		var m: OptionButton = OptionButton.new()
-		m.add_theme_font_size_override("font_size", 15 if key == "guns" else 13)
-		m.clip_text = true
-		m.custom_minimum_size = Vector2(340.0 if key == "guns" else 168.0, 0.0)
-		m.item_selected.connect(_on_pick.bind(key))
-		if key == "guns":
-			box.add_child(m)
-		else:
-			pairs.add_child(m)
-		menus[key] = m
-		if key == "guns":
-			details = UiKit.label("", 13, Color(0.78, 0.80, 0.76))
-			box.add_child(details)
-			box.add_child(pairs)
-	about_gear = _small(box)
-	_on_class(Progress.current)
+	_add_kit()
 	_add_rides()
 	_add_mates()
 	for i in range(battle.rules.points.size() + 1):
@@ -74,63 +44,129 @@ func setup(owner_battle: Battle) -> void:
 	beacon_button = UiKit.button("Your beacon", 15, _on_beacon)
 	beacon_button.modulate = Color(0.65, 1.0, 0.70)
 	add_child(beacon_button)
+	_add_loadout()
+	visibility_changed.connect(_on_shown)
+	refresh()
 
 
-func _small(box: Control) -> Label:
-	var l: Label = UiKit.label("", 13, Color(0.78, 0.80, 0.76))
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(300.0, 0.0)
-	box.add_child(l)
-	return l
+## The panel on the left: who you are and what you carry.
+func _add_kit() -> void:
+	kit_panel = UiKit.panel(364.0)
+	kit_panel.position = Vector2(28.0, 78.0)
+	add_child(kit_panel)
+	var box: VBoxContainer = UiKit.column(10)
+	kit_panel.add_child(box)
+	box.add_child(UiKit.title("Deploy", 30))
+	status = UiKit.wrapped("", 16, 316.0, UiKit.ACCENT)
+	box.add_child(status)
+	var row: GridContainer = UiKit.grid(4, 2)
+	box.add_child(row)
+	for job in Progress.classes():
+		var tab: Button = UiKit.tab(job["name"], 14, _on_class.bind(job["id"]))
+		tab.custom_minimum_size = Vector2(77.0, 0.0)
+		row.add_child(tab)
+		tabs.append(tab)
+	about_job = UiKit.wrapped("", 14, 316.0)
+	box.add_child(about_job)
+	var plinth: PanelContainer = PanelContainer.new()
+	plinth.add_theme_stylebox_override("panel", UiKit.box(Color(0.16, 0.20, 0.22, 0.75), 0.0, 0.0, UiKit.LINE))
+	box.add_child(plinth)
+	stage = GunStage.new()
+	stage.setup(Vector2(316.0, 118.0))
+	plinth.add_child(stage)
+	gun_name = UiKit.title("", 21)
+	box.add_child(gun_name)
+	details = UiKit.wrapped("", 14, 316.0)
+	box.add_child(details)
+	extras = UiKit.wrapped("", 14, 316.0, UiKit.PAPER)
+	box.add_child(extras)
+	box.add_child(UiKit.primary("Change loadout", 17, _on_open))
+	standing = UiKit.label("", 13, UiKit.MUTED)
+	box.add_child(standing)
 
 
-## Shows one class: its guns and gear, with whatever is still to be earned greyed out.
+## The whole loadout screen, over everything else, until it is closed.
+func _add_loadout() -> void:
+	cover = Control.new()
+	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cover.visible = false
+	add_child(cover)
+	var shade: ColorRect = ColorRect.new()
+	shade.color = Color(UiKit.INK, 0.72)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cover.add_child(shade)
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cover.add_child(center)
+	var panel: PanelContainer = UiKit.panel(0.0)
+	center.add_child(panel)
+	var box: VBoxContainer = UiKit.column(10)
+	panel.add_child(box)
+	loadout = LoadoutPanel.new()
+	box.add_child(loadout)
+	loadout.setup(battle.arsenal)
+	loadout.changed.connect(refresh)
+	var done: Button = UiKit.primary("Done", 18, _on_close)
+	done.size_flags_horizontal = Control.SIZE_SHRINK_END
+	done.custom_minimum_size = Vector2(LoadoutPanel.RIGHT, 0.0)
+	box.add_child(done)
+
+
+## Back in the fight, perhaps thanks to a medic: next time starts from the map again.
+func _on_shown() -> void:
+	if not visible and cover.visible:
+		_on_close()
+
+
+func _on_open() -> void:
+	cover.visible = true
+	_show_markers(false)
+
+
+func _on_close() -> void:
+	cover.visible = false
+	refresh()
+
+
+func _show_markers(on: bool) -> void:
+	kit_panel.visible = on
+	if ride_panel != null:
+		ride_panel.visible = on
+	if not on:
+		beacon_button.visible = false
+		for b in buttons:
+			b.visible = false
+		for b in mates:
+			b.visible = false
+
+
 func _on_class(id: String) -> void:
-	Progress.current = id
+	loadout._on_class(id)
+	refresh()
+
+
+## Shows the class and kit that are chosen now.
+func refresh() -> void:
+	var id: String = Progress.current
 	var kit: Dictionary = Progress.kit(id)
 	shown_level = Progress.level(id)
 	for i in range(tabs.size()):
-		tabs[i].modulate = Color(1.0, 0.92, 0.55) if Progress.classes()[i]["id"] == id else Color.WHITE
-	about_job.text = Progress.info(id)["about"]
-	for key in menus:
-		var m: OptionButton = menus[key]
-		m.clear()
-		if key == "grenades":
-			m.add_item("Frag grenades")
-			m.add_item("Smoke grenades")
-			m.select(1 if kit["smoke"] else 0)
-			continue
-		var rows: Array = Progress.options(id, key)
-		for i in range(rows.size()):
-			var row: Array = rows[i]
-			var open: bool = Progress.has(id, row)
-			var title: String = str(row[1]) if row.size() > 2 else Progress.title_of(key, row, battle.arsenal)
-			m.add_item(title if open else "%s  (level %d)" % [title, int(row[row.size() - 1])])
-			m.set_item_disabled(i, not open)
-			if row[0] == kit[key]:
-				m.select(i)
-	_describe()
-
-
-func _on_pick(index: int, key: String) -> void:
-	var id: String = Progress.current
-	if key == "grenades":
-		Progress.pick(id, "smoke", index == 1)
-	else:
-		var row: Array = Progress.options(id, key)[index]
-		if Progress.has(id, row):
-			Progress.pick(id, key, row[0])
-	_describe()
-
-
-func _describe() -> void:
-	var id: String = Progress.current
-	var kit: Dictionary = Progress.kit(id)
+		UiKit.mark(tabs[i], Progress.classes()[i]["id"] == id)
+	about_job.text = str(Progress.info(id)["about"]).replace("the use key", Controls.key("use"))
 	var w: WeaponDef = battle.arsenal.weapons[kit["guns"]].fitted(kit)
-	details.text = "%s\nDamage %d%s   %d rounds/min\nMagazine %d   Reload %.1f s   To %d m" % [w.category, int(w.damage), " x %d" % w.pellets if w.pellets > 1 else "", int(60.0 / w.interval), w.mag, w.reload, int(w.effective_range)]
-	for g in Gadgets.GEAR:
-		if g["id"] == kit["gear"]:
-			about_gear.text = g["about"]
+	gun_name.text = w.title
+	var numbers: Array = GunStats.rows(w)
+	details.text = "%s\n%s damage, good to %d m, %d rounds, %d a minute" % [w.category, numbers[0]["text"], int(w.effective_range), w.mag, int(roundf(60.0 / w.interval))]
+	var fitted: Array = []
+	for key in ["sights", "muzzles", "unders", "clips"]:
+		if kit[key] != "":
+			for row in Progress.options(id, key):
+				if row[0] == kit[key]:
+					fitted.append(Progress.title_of(key, row, battle.arsenal))
+	var carried: Array = [battle.arsenal.weapons[kit["sidearms"]].title, "Smoke grenades" if kit["smoke"] else "Frag grenades", Gadgets.gear_name(kit["gear"])]
+	extras.text = (", ".join(fitted) if not fitted.is_empty() else "Nothing fitted") + "\n" + ", ".join(carried)
+	stage.show_gun(battle.arsenal.weapons[kit["guns"]], kit)
+	stage.face("guns")
 
 
 func _gun() -> String:
@@ -150,7 +186,7 @@ func _add_mates() -> void:
 
 ## Whether the player can join this squad mate: on open ground with no enemy on top of them, or riding with a seat free.
 func _can_join(s: Soldier) -> bool:
-	if not s.alive or s.is_player or s.loft != null or s.airborne:
+	if not s.alive or s.is_player or s.captive or s.loft != null or s.airborne:
 		return false
 	if s.vehicle != null:
 		return _free_seat(s.vehicle) >= 0
@@ -201,24 +237,20 @@ func _add_rides() -> void:
 			kinds.append(v.def.id)
 	if kinds.is_empty():
 		return
-	var panel: PanelContainer = UiKit.panel(500.0)
-	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	panel.offset_left = -530.0
-	panel.offset_right = -30.0
-	panel.offset_top = 110.0
-	add_child(panel)
-	var box: VBoxContainer = UiKit.column(6)
-	panel.add_child(box)
-	box.add_child(UiKit.label("Or start in a vehicle", 22))
-	box.add_child(UiKit.label("If your side is using it, you take the\ndriving seat wherever it is.", 13, Color(0.78, 0.80, 0.76)))
-	var grid: GridContainer = GridContainer.new()
-	grid.columns = 2
-	box.add_child(grid)
+	ride_panel = UiKit.panel(300.0)
+	ride_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	ride_panel.offset_left = -328.0
+	ride_panel.offset_right = -28.0
+	ride_panel.offset_top = 96.0
+	add_child(ride_panel)
+	var box: VBoxContainer = UiKit.column(5)
+	ride_panel.add_child(box)
+	box.add_child(UiKit.title("Start in a vehicle", 22))
+	box.add_child(UiKit.wrapped("You take the driving seat wherever it is, even if your side is using it.", 13, 252.0))
 	for id in kinds:
-		var b: Button = UiKit.button("", 13, _on_ride.bind(id))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(220.0, 0.0)
-		grid.add_child(b)
+		var b: Button = UiKit.item("", 14, _on_ride.bind(id))
+		b.custom_minimum_size = Vector2(252.0, 0.0)
+		box.add_child(b)
 		rides.append({"id": id, "button": b})
 
 
@@ -228,12 +260,13 @@ func _update_rides(ready_now: bool, team: int) -> void:
 		var title: String = battle.vehicles.defs[r["id"]].title
 		var v: Vehicle = battle.vehicles.best_for_player(team, r["id"])
 		b.disabled = v == null or not ready_now
+		b.modulate = Color(1.0, 1.0, 1.0, 1.0 if v != null else 0.55)
 		if v == null:
 			var wait: float = battle.vehicles.wait_for(team, r["id"])
 			b.text = title + ("\nLost" if wait < 0.0 else "\nBack in %d s" % int(ceilf(wait)))
 			continue
 		var state: String = "Waiting at base" if v.occupants() == 0 and not v.departed else ("Empty" if v.occupants() == 0 else "In use, take over")
-		b.text = "%s\n%s, %d%% health" % [title, state, int(v.health / v.def.health * 100.0)]
+		b.text = "%s\n%s, %d%%" % [title, state, int(v.health / v.def.health * 100.0)]
 
 
 func _on_ride(id: String) -> void:
@@ -251,12 +284,18 @@ func _process(_delta: float) -> void:
 	var s: Soldier = battle.soldiers.player
 	var wait: float = s.respawn_at - battle.now
 	var ready_now: bool = wait <= 0.0
-	status.text = "Choose where to spawn, or a squad mate in green" if ready_now else "Reinforcing in %d" % int(ceilf(wait))
+	status.text = "Click a place on the map to start there, or a squad mate in green to join them" if ready_now else "Reinforcing in %d" % int(ceilf(wait))
+	var note: String = battle.rules.mode.deploy_note()
+	if note != "" and (ready_now or wait > 1000.0):
+		status.text = note
 	if Progress.level(Progress.current) != shown_level:
-		_on_class(Progress.current)
+		refresh()
 	var id: String = Progress.current
 	var at: int = shown_level
 	standing.text = "Level %d, the highest" % at if at >= Progress.LEVELS.size() else "Level %d   %d of %d to the next" % [at, int(Progress.xp.get(id, 0)), int(Progress.LEVELS[at])]
+	if cover.visible:
+		return
+	_show_markers(true)
 	_update_rides(ready_now, s.team)
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	if camera == null:
@@ -270,7 +309,7 @@ func _process(_delta: float) -> void:
 	for i in range(buttons.size()):
 		var b: Button = buttons[i]
 		var where: Vector3 = battle.base_position(s.team)
-		var title: String = "Base"
+		var title: String = "Start" if battle.config.mode == "raid" else "Base"
 		var usable: bool = true
 		if i > 0:
 			var p: CapturePoint = battle.rules.points[i - 1]

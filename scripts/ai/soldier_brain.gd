@@ -85,13 +85,16 @@ func _perceive(s: Soldier) -> void:
 	var old: Soldier = s.target
 	var had_sight: bool = s.target_visible
 	s.target_visible = false
-	var view: float = float(battle.config.level()["view"]) * battle.sight
+	if battle.rules.mode.holds_fire(s):
+		s.target = null
+		return
+	var view: float = float(battle.config.level()["view"]) * battle.sight * battle.rules.mode.sight_of(s)
 	if s.weapon().def.id == "sniper":
 		view *= 1.4
 	var forward: Vector3 = s.facing()
 	var candidates: Array = []
 	for e: Soldier in system.near_segment(s.pos, s.pos, view):
-		if not e.alive or e.team == s.team:
+		if not e.alive or e.team == s.team or e.captive:
 			continue
 		var to: Vector3 = e.pos - s.pos
 		var d: float = to.length()
@@ -251,6 +254,8 @@ func _choose_goal(s: Soldier) -> void:
 	s.speed_scale = (squad.pace_for(s, squad.goal_for(s)) if own_way == null and s.style != Temper.Style.RUSHER else 1.0) * battle.temper.pace(s)
 	if squad.led and Squad.flat_distance(s.pos, squad.goal_for(s)) > 9.0:
 		s.speed_scale = 1.3
+	if squad.stroll:
+		s.speed_scale = 0.4
 	if s.state == Soldier.State.ENGAGE:
 		# The holding fireteam stops to shoot; the bounding one presses on while firing.
 		var close: bool = Squad.flat_distance(s.pos, s.threat_pos) < 14.0

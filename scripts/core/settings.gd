@@ -11,7 +11,7 @@ const QUALITY: Array = [
 	{"name": "High", "detail": 1.0, "scale": 1.0, "shadows": 140.0, "msaa": 1, "ragdolls": 18, "debris": 90, "grass": 14000, "glow": true, "ssao": true, "near": 75.0, "lights": 4, "effects": 1.0},
 ]
 ## Sound groups, in the order the menu lists them. "Master" is Godot's own top-level bus.
-const BUSES: Array = ["Master", "Weapons", "Engines", "Ambience", "Interface"]
+const BUSES: Array = ["Master", "Music", "Weapons", "Engines", "Ambience", "Interface"]
 
 static var quality: int = 2
 static var custom: Dictionary = {}
@@ -31,7 +31,15 @@ static var target: int = 60
 static var light: bool = false
 ## Action to key code, only for keys the player has changed.
 static var keys: Dictionary = {}
-static var volumes: Dictionary = {"Master": 0.8, "Weapons": 1.0, "Engines": 1.0, "Ambience": 1.0, "Interface": 1.0}
+static var volumes: Dictionary = {"Master": 0.8, "Weapons": 1.0, "Engines": 1.0, "Ambience": 1.0, "Interface": 1.0, "Music": 0.8}
+## Aiming down the sights: the mouse speed against the usual, and whether a press stays on until the next.
+static var aim_speed: float = 1.0
+static var toggle_aim: bool = false
+static var toggle_crouch: bool = false
+## How large everything on the battle screen is drawn, whether what is said is also written, and how much the view shakes.
+static var hud_size: float = 1.0
+static var subtitles: bool = true
+static var shake: float = 1.0
 static var _level: Dictionary = {}
 
 
@@ -82,6 +90,12 @@ static func load_file() -> void:
 	show_fps = bool(parsed.get("show_fps", show_fps))
 	invert = bool(parsed.get("invert", invert))
 	radio = bool(parsed.get("radio", radio))
+	aim_speed = clampf(float(parsed.get("aim_speed", aim_speed)), 0.2, 2.0)
+	toggle_aim = bool(parsed.get("toggle_aim", toggle_aim))
+	toggle_crouch = bool(parsed.get("toggle_crouch", toggle_crouch))
+	hud_size = clampf(float(parsed.get("hud_size", hud_size)), 0.8, 1.5)
+	subtitles = bool(parsed.get("subtitles", subtitles))
+	shake = clampf(float(parsed.get("shake", shake)), 0.0, 1.0)
 	var chosen: Variant = parsed.get("keys", {})
 	if chosen is Dictionary:
 		for action in chosen:
@@ -104,7 +118,7 @@ static func load_file() -> void:
 static func save_file() -> void:
 	var file: FileAccess = FileAccess.open(PATH, FileAccess.WRITE)
 	if file != null:
-		file.store_string(JSON.stringify({"preset": QUALITY[quality]["name"], "target": target, "custom": custom, "sensitivity": sensitivity, "fov": fov, "stick": stick, "assist": assist, "fullscreen": fullscreen, "vsync": vsync, "show_fps": show_fps, "invert": invert, "radio": radio, "keys": keys, "volumes": volumes}))
+		file.store_string(JSON.stringify({"preset": QUALITY[quality]["name"], "target": target, "custom": custom, "sensitivity": sensitivity, "fov": fov, "stick": stick, "assist": assist, "fullscreen": fullscreen, "vsync": vsync, "show_fps": show_fps, "invert": invert, "radio": radio, "aim_speed": aim_speed, "toggle_aim": toggle_aim, "toggle_crouch": toggle_crouch, "hud_size": hud_size, "subtitles": subtitles, "shake": shake, "keys": keys, "volumes": volumes}))
 		file.close()
 
 

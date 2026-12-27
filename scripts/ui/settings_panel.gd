@@ -29,34 +29,40 @@ func _build() -> void:
 	UiKit.choice(left, "Overall quality", names, Settings.quality if Settings.custom.is_empty() else names.size() - 1, _on_quality)
 	var now: Dictionary = Settings.level()
 	UiKit.slider(left, "Resolution (%)", 25, 100, 5, int(roundf(float(now["scale"]) * 100.0)), _on_scale)
-	UiKit.choice(left, "Lower it to hold", ["Never", "30 frames a second", "45 frames a second", "60 frames a second"], _nearest(TARGETS, Settings.target), _on_target)
+	UiKit.choice(left, "Lower it when needed for", ["Never", "30 frames a second", "45 frames a second", "60 frames a second"], _nearest(TARGETS, Settings.target), _on_target)
 	UiKit.choice(left, "Shadows", ["Off", "Near", "Far"], _nearest(SHADOWS, now["shadows"]), _on_pick.bind("shadows", SHADOWS))
 	UiKit.choice(left, "Grass", ["Off", "Light", "Thick"], _nearest(GRASS, now["grass"]), _on_pick.bind("grass", GRASS))
 	UiKit.choice(left, "Smoke and sparks", ["Less", "Normal", "More"], _nearest(AMOUNTS, now["effects"]), _on_pick.bind("effects", AMOUNTS))
-	UiKit.choice(left, "Jointed ragdolls", ["None", "Some", "Many"], _nearest(RAGDOLLS, now["ragdolls"]), _on_pick.bind("ragdolls", RAGDOLLS))
+	UiKit.choice(left, "Bodies that fall realistically", ["None", "Some", "Many"], _nearest(RAGDOLLS, now["ragdolls"]), _on_pick.bind("ragdolls", RAGDOLLS))
 	UiKit.check(left, "Glow", bool(now["glow"]), _on_flag.bind("glow"))
-	UiKit.check(left, "Soft corner shading", bool(now["ssao"]), _on_flag.bind("ssao"))
+	UiKit.check(left, "Shading in corners", bool(now["ssao"]), _on_flag.bind("ssao"))
 	UiKit.check(left, "Smooth edges", int(now["msaa"]) == 1, _on_edges)
-	UiKit.check(left, "Lighter renderer (after a restart)", Settings.light, _on_light)
+	UiKit.check(left, "Faster, plainer drawing (restart)", Settings.light, _on_light)
+	UiKit.slider(left, "Battle screen size (%)", 80, 150, 5, int(roundf(Settings.hud_size * 100.0)), _on_hud)
+	UiKit.slider(left, "Camera shake (%)", 0, 100, 10, int(roundf(Settings.shake * 100.0)), _on_shake)
+	UiKit.check(left, "Full screen", Settings.fullscreen, _on_fullscreen)
+	UiKit.check(left, "Match the screen (vsync)", Settings.vsync, _on_vsync)
+	UiKit.check(left, "Show frame rate", Settings.show_fps, _on_fps)
 	left.add_child(UiKit.label("If it runs slowly, lower the resolution first, then shadows.", 13, MUTED))
 
 	var right: VBoxContainer = _column("Sound")
-	var titles: Dictionary = {"Master": "Everything", "Weapons": "Guns and explosions", "Engines": "Engines", "Ambience": "Wind and weather", "Interface": "Hits and clicks"}
+	var titles: Dictionary = {"Master": "Everything", "Music": "Music", "Weapons": "Guns and explosions", "Engines": "Engines", "Ambience": "Wind and weather", "Interface": "Hits and clicks"}
 	for bus in Settings.BUSES:
 		UiKit.slider(right, titles[bus] + " (%)", 0, 100, 5, int(roundf(Settings.volumes[bus] * 100.0)), _on_volume.bind(bus))
 	UiKit.check(right, "Spoken radio messages", Settings.radio, _on_radio)
+	UiKit.check(right, "Write out what is said", Settings.subtitles, _on_subtitles)
 	right.add_child(UiKit.label("View", 20))
 	UiKit.slider(right, "Field of view", 60, 105, 1, int(Settings.fov), _on_fov)
 	UiKit.slider(right, "Mouse speed (%)", 20, 300, 10, int(roundf(Settings.sensitivity * 100.0)), _on_mouse)
+	UiKit.slider(right, "Mouse speed when aiming (%)", 20, 200, 10, int(roundf(Settings.aim_speed * 100.0)), _on_aim_speed)
 	var helps: Array = []
 	for l in AimAssist.LEVELS:
 		helps.append(l["name"])
 	UiKit.choice(right, "Controller aim assist", helps, Settings.assist, _on_assist)
 	UiKit.slider(right, "Controller turn speed (%)", 20, 300, 10, int(roundf(Settings.stick * 100.0)), _on_stick)
 	UiKit.check(right, "Mouse up looks down", Settings.invert, _on_invert)
-	UiKit.check(right, "Full screen", Settings.fullscreen, _on_fullscreen)
-	UiKit.check(right, "Match screen refresh", Settings.vsync, _on_vsync)
-	UiKit.check(right, "Show frame rate", Settings.show_fps, _on_fps)
+	UiKit.check(right, "Aim: press once instead of holding", Settings.toggle_aim, _on_toggle_aim)
+	UiKit.check(right, "Crouch: press once instead of holding", Settings.toggle_crouch, _on_toggle_crouch)
 
 
 func _column(title: String) -> VBoxContainer:
@@ -116,6 +122,36 @@ func _detail(key: String, value: Variant) -> void:
 
 func _on_volume(value: int, bus: String) -> void:
 	Settings.volumes[bus] = float(value) / 100.0
+	changed.emit()
+
+
+func _on_subtitles(on: bool) -> void:
+	Settings.subtitles = on
+	changed.emit()
+
+
+func _on_hud(value: int) -> void:
+	Settings.hud_size = float(value) / 100.0
+	changed.emit()
+
+
+func _on_shake(value: int) -> void:
+	Settings.shake = float(value) / 100.0
+	changed.emit()
+
+
+func _on_aim_speed(value: int) -> void:
+	Settings.aim_speed = float(value) / 100.0
+	changed.emit()
+
+
+func _on_toggle_aim(on: bool) -> void:
+	Settings.toggle_aim = on
+	changed.emit()
+
+
+func _on_toggle_crouch(on: bool) -> void:
+	Settings.toggle_crouch = on
 	changed.emit()
 
 

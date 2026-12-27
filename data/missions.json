@@ -1,0 +1,1507 @@
+{
+ "missions": [
+  {
+   "id": "borrowed_ears",
+   "name": "Borrowed Ears",
+   "at": 1,
+   "map": "lowfield",
+   "hour": 2,
+   "weather": 0,
+   "goal": "Steal the code book, bring down the mast and be gone before morning.",
+   "brief": "The Union has put a radio post in the yard at Lowfield Farm. Everything they send down the valley goes through its mast.\n\nTam can hear them, but he cannot understand them. \"If I had their code book,\" he said, \"I could tell you what they had for breakfast.\"\n\nTake five people and go tonight. Nobody knows you are coming, so keep it that way for as long as you can. When it is done, get away to the stream.",
+   "effect": "Tam can read their messages.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "take",
+     "name": "the code book",
+     "x": -6,
+     "z": -22,
+     "prop": "papers",
+     "say": [
+      "Tam",
+      "Is that it? You have it? Oh, this is wonderful."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "the radio mast",
+     "x": 46,
+     "z": -44,
+     "prop": "mast",
+     "say": [
+      "Tam",
+      "It has all gone quiet. That was the mast."
+     ]
+    },
+    {
+     "kind": "leave",
+     "name": "the stream",
+     "x": -88,
+     "z": 70,
+     "stage": 1,
+     "r": 12
+    }
+   ],
+   "posts": [
+    [
+     -6,
+     -22,
+     14
+    ],
+    [
+     46,
+     -44,
+     14
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      4,
+      22
+     ],
+     [
+      4,
+      -14
+     ],
+     [
+      24,
+      8
+     ]
+    ]
+   ],
+   "help": 1,
+   "perk": {
+    "id": "intercept",
+    "kind": "call",
+    "name": "Radio intercept",
+    "about": "Hold KEY to call. Every enemy on the map is marked for 14 seconds. Once a battle."
+   },
+   "opening": [
+    "Tam",
+    "I can hear them. They have no idea you are there. Stay low and stay out of the light."
+   ],
+   "on_alarm": [
+    "Tam",
+    "They are shouting on the radio. They know. More are on their way."
+   ]
+  },
+  {
+   "id": "the_deserter",
+   "name": "The Deserter",
+   "at": 3,
+   "map": "lowfield",
+   "hour": 1,
+   "weather": 1,
+   "goal": "Find the Union officer before her own side does.",
+   "brief": "Tam heard it an hour ago. A Union major has walked away from her own headquarters, wounded, and gone to ground in the cellar of a chapel.\n\nThey have sent a Captain Oster to bring her back, or not to bring her back. He has set up in the farmyard and is searching house by house.\n\n\"Whatever she knows,\" said Colonel Marrow, \"he does not want us to hear it.\" Deal with Oster and bring her out.",
+   "effect": "You have somebody who knows their plans.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "kill",
+     "name": "Captain Oster",
+     "x": -6,
+     "z": -22,
+     "post": 0,
+     "say": [
+      "Marrow",
+      "Oster is dead? Good. They will be slower without him."
+     ]
+    },
+    {
+     "kind": "free",
+     "name": "Major Venn",
+     "x": -52,
+     "z": 20,
+     "say": [
+      "Venn",
+      "You are not who I was expecting. I can walk. Give me a rifle."
+     ]
+    },
+    {
+     "kind": "leave",
+     "name": "the road east",
+     "x": 96,
+     "z": 20,
+     "stage": 1,
+     "r": 12
+    }
+   ],
+   "posts": [
+    [
+     -6,
+     -22,
+     14
+    ],
+    [
+     -52,
+     20,
+     13
+    ],
+    [
+     30,
+     24,
+     12
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      4,
+      30
+     ],
+     [
+      -40,
+      4
+     ],
+     [
+      -10,
+      20
+     ]
+    ]
+   ],
+   "help": 1,
+   "start": [
+    84,
+    -88
+   ],
+   "help_from": [
+    -100,
+    10
+   ],
+   "perk": {
+    "id": "plans",
+    "kind": "always",
+    "name": "Venn's plans",
+    "about": "Your side takes objectives a fifth faster."
+   },
+   "opening": [
+    "Marrow",
+    "Oster is in the farmyard. The major is in the cellar by the chapel. Get to her first if you can."
+   ],
+   "on_alarm": [
+    "Marrow",
+    "They have seen you. No more creeping about. Move."
+   ]
+  },
+  {
+   "id": "greyfell_sidings",
+   "name": "Greyfell Sidings",
+   "at": 6,
+   "map": "sidings",
+   "hour": 2,
+   "weather": 3,
+   "goal": "Destroy the tanks and the shells while they are still on the rails.",
+   "brief": "Major Venn drew this map from memory. Two tanks and a trainload of shells are standing in the sidings behind Greyfell, waiting for crews.\n\n\"In three days they will be in front of you,\" she said. \"Tonight there is only a guard, and it is raining.\"\n\nMarrow looked at the map for a long time. \"If she is lying,\" she said, \"you will find out before I do. Be careful.\"",
+   "effect": "The enemy has no tanks left on this front, and Greyfell is weaker.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "blow",
+     "name": "the first tank",
+     "x": -40,
+     "z": -34,
+     "ride": "tank",
+     "say": [
+      "Marrow",
+      "That was one of the tanks. She was right about that, then."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "the second tank",
+     "x": 38,
+     "z": -44,
+     "ride": "tank",
+     "say": [
+      "Tam",
+      "I felt that one from here."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "the shells",
+     "x": 4,
+     "z": 6,
+     "prop": "ammo",
+     "say": [
+      "Marrow",
+      "There go the shells. So she was telling the truth."
+     ]
+    },
+    {
+     "kind": "leave",
+     "name": "the embankment",
+     "x": -96,
+     "z": 30,
+     "stage": 1,
+     "r": 12
+    }
+   ],
+   "posts": [
+    [
+     -40,
+     -34,
+     14
+    ],
+    [
+     38,
+     -44,
+     14
+    ],
+    [
+     4,
+     6,
+     14
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      -14,
+      20
+     ],
+     [
+      -14,
+      -20
+     ],
+     [
+      40,
+      -14
+     ]
+    ]
+   ],
+   "help": 1,
+   "destroys": [
+    "tank"
+   ],
+   "weakens": 0.1,
+   "perk": {
+    "id": "tank",
+    "kind": "call",
+    "name": "Captured tank",
+    "about": "Hold KEY to call. A tank is brought up beside you, wherever you are. Once a battle."
+   },
+   "opening": [
+    "Venn",
+    "The tanks have no crews in them tonight. Everything I told you should be there."
+   ],
+   "on_alarm": [
+    "Venn",
+    "That is the alarm. The help will come up the line from the north."
+   ]
+  },
+  {
+   "id": "the_harbour_office",
+   "name": "The Harbour Office",
+   "at": 1,
+   "map": "quayside",
+   "hour": 1,
+   "weather": 2,
+   "goal": "Get the harbour master out, and his books with him.",
+   "brief": "The harbour master at Saltmarsh has written down every ship that ever tied up there. This afternoon the Union locked him in his own net shed and sent for petrol.\n\nThe books are still in the office on the quay. The fog came in an hour ago, and it will not last.\n\nVenn wants the books. Tam wants the old man. Bring both.",
+   "effect": "You know what their ships carried, and when.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "free",
+     "name": "the harbour master",
+     "x": -30,
+     "z": -30,
+     "say": [
+      "Harbour master",
+      "My books. Forget about me, they are going to burn my books."
+     ]
+    },
+    {
+     "kind": "take",
+     "name": "the ship's logs",
+     "x": 28,
+     "z": -34,
+     "prop": "papers",
+     "say": [
+      "Venn",
+      "Every ship and every date. Do not get them wet."
+     ]
+    },
+    {
+     "kind": "leave",
+     "name": "the coast path",
+     "x": -92,
+     "z": 40,
+     "stage": 1,
+     "r": 12
+    }
+   ],
+   "posts": [
+    [
+     -30,
+     -30,
+     13
+    ],
+    [
+     28,
+     -34,
+     13
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      -8,
+      20
+     ],
+     [
+      -8,
+      -10
+     ],
+     [
+      20,
+      20
+     ]
+    ]
+   ],
+   "help": 1,
+   "perk": {
+    "id": "drop",
+    "kind": "call",
+    "name": "Supply drop",
+    "about": "Hold KEY to call. Ammunition and bandages land where you are looking and stay for over a minute. Once a battle."
+   },
+   "opening": [
+    "Tam",
+    "Fog is on your side. The old man is in the net sheds."
+   ],
+   "on_alarm": [
+    "Tam",
+    "They are moving petrol to the office. Hurry."
+   ]
+  },
+  {
+   "id": "half_rations",
+   "name": "Half Rations",
+   "at": 3,
+   "map": "sidings",
+   "hour": 0,
+   "weather": 1,
+   "goal": "Burn the fuel that keeps their army moving.",
+   "brief": "Everything that lands on this coast goes inland by rail, and all of it stops here for fuel. Three tanks, one yard, and more guards than there were last week.\n\nIt has to be daylight, because the trains only stand still at noon.\n\n\"No fuel, no trucks,\" said Marrow. \"No trucks, no bread. I would rather win this with hungry prisoners than dead ones.\"",
+   "effect": "The enemy gets no more transport aircraft here and brings fewer men to every battle.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "blow",
+     "name": "the west fuel tank",
+     "x": -40,
+     "z": -34,
+     "prop": "fuel",
+     "say": [
+      "Tam",
+      "I can see the smoke."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "the east fuel tank",
+     "x": 38,
+     "z": -44,
+     "prop": "fuel",
+     "say": [
+      "Venn",
+      "That was a week of fuel for a whole division."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "the fuel at the ramp",
+     "x": 48,
+     "z": 30,
+     "prop": "fuel",
+     "say": [
+      "Marrow",
+      "That is all of it. Come home."
+     ]
+    },
+    {
+     "kind": "leave",
+     "name": "the signal box",
+     "x": 94,
+     "z": -74,
+     "stage": 1,
+     "r": 12
+    }
+   ],
+   "posts": [
+    [
+     -40,
+     -34,
+     14
+    ],
+    [
+     38,
+     -44,
+     14
+    ],
+    [
+     48,
+     30,
+     13
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      -14,
+      30
+     ],
+     [
+      -14,
+      -50
+     ],
+     [
+      20,
+      -14
+     ]
+    ]
+   ],
+   "help": 1,
+   "start": [
+    -90,
+    92
+   ],
+   "help_from": [
+    -14,
+    -96
+   ],
+   "destroys": [
+    "lift"
+   ],
+   "weakens": 0.08,
+   "perk": {
+    "id": "hunger",
+    "kind": "always",
+    "name": "Hungry army",
+    "about": "Enemies take three seconds longer to come back."
+   },
+   "opening": [
+    "Marrow",
+    "It is broad daylight, so do not expect to stay hidden for long. Pick your way in."
+   ],
+   "on_alarm": [
+    "Marrow",
+    "They are awake. Burn what you can and get out."
+   ],
+   "in_order": true
+  },
+  {
+   "id": "the_scuttling",
+   "name": "The Scuttling",
+   "at": 6,
+   "map": "quayside",
+   "hour": 2,
+   "weather": 4,
+   "goal": "Stop the engineers and hold the quay until our boats are in.",
+   "brief": "They mean to sink their own ships across every harbour mouth on this coast. A Major Brack is doing it, one port at a time, and tonight he is here.\n\nIf Brack is gone, there is nobody else who knows how. Then hold the quay. Our boats need a little over a minute to come alongside, and the Union will see their lights.\n\nThere is a storm. Venn says that is good, because nobody can hear anything in a storm.",
+   "effect": "One harbour stays open, and Port Varrow is weaker.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "kill",
+     "name": "Major Brack",
+     "x": 28,
+     "z": -34,
+     "post": 0,
+     "say": [
+      "Venn",
+      "I knew him. He was good at his job."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "the charges",
+     "x": -34,
+     "z": 24,
+     "prop": "ammo",
+     "say": [
+      "Tam",
+      "The charges are gone. Our boats are turning in. Hold the quay."
+     ]
+    },
+    {
+     "kind": "hold",
+     "name": "the quay",
+     "x": 40,
+     "z": 20,
+     "stage": 1,
+     "secs": 75,
+     "waves": 2,
+     "r": 16
+    }
+   ],
+   "posts": [
+    [
+     28,
+     -34,
+     13
+    ],
+    [
+     -34,
+     24,
+     13
+    ],
+    [
+     40,
+     20,
+     14
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      -8,
+      20
+     ],
+     [
+      -8,
+      -40
+     ],
+     [
+      30,
+      0
+     ]
+    ]
+   ],
+   "help": 1,
+   "destroys": [
+    "patrol"
+   ],
+   "weakens": 0.12,
+   "perk": {
+    "id": "naval",
+    "kind": "call",
+    "name": "Naval guns",
+    "about": "Hold KEY to call. The ships put 26 shells where you are looking. Once a battle."
+   },
+   "opening": [
+    "Venn",
+    "Brack never sleeps. He will be near the office, and he will not surrender."
+   ],
+   "on_alarm": [
+    "Tam",
+    "They have heard you, even over that storm."
+   ]
+  },
+  {
+   "id": "the_well",
+   "name": "The Well",
+   "at": 1,
+   "map": "dispersal",
+   "hour": 0,
+   "weather": 0,
+   "goal": "Take the only well for forty miles, and keep it.",
+   "brief": "Nobody crosses this country without water, and there is one well between here and the airfield. The Union has a platoon sitting on it.\n\nWhoever holds it can go on. Whoever does not has to turn round.\n\nTake the hut and its maps first, then the well. They will want it back at once, so be ready for them.",
+   "effect": "The way across the desert is open.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "take",
+     "name": "the maps",
+     "x": 46,
+     "z": 26,
+     "prop": "papers",
+     "say": [
+      "Tam",
+      "Those maps show every well as far as the airfield."
+     ]
+    },
+    {
+     "kind": "hold",
+     "name": "the well",
+     "x": -44,
+     "z": 28,
+     "stage": 1,
+     "secs": 80,
+     "waves": 3,
+     "r": 15
+    }
+   ],
+   "posts": [
+    [
+     46,
+     26,
+     13
+    ],
+    [
+     -44,
+     28,
+     14
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      2,
+      24
+     ],
+     [
+      0,
+      -10
+     ],
+     [
+      -24,
+      24
+     ]
+    ]
+   ],
+   "help": 0,
+   "perk": {
+    "id": "rested",
+    "kind": "always",
+    "name": "Rested squad",
+    "about": "Your own squad takes a third less damage."
+   },
+   "opening": [
+    "Marrow",
+    "Water first, glory later. The hut with the maps is on the east side."
+   ],
+   "on_alarm": [
+    "Marrow",
+    "They have seen you. They need that well as badly as we do."
+   ]
+  },
+  {
+   "id": "the_pilot",
+   "name": "The Pilot",
+   "at": 3,
+   "map": "dispersal",
+   "hour": 1,
+   "weather": 1,
+   "goal": "Reach the pilot before the patrols do.",
+   "brief": "One of their bombers came down on the old dispersal strip with full racks. The pilot is alive. He is on the radio, in the clear, asking for Major Venn by name.\n\nThe Union can hear him too.\n\n\"His name is Roe,\" said Venn. \"I know him. He would not call for me unless he had something to say.\" Get to him, burn what is left of his aircraft so they learn nothing from it, and bring him home.",
+   "effect": "The enemy gets no more fighters on this front.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "free",
+     "name": "Lieutenant Roe",
+     "x": 46,
+     "z": 26,
+     "say": [
+      "Roe",
+      "You came. I did not think anybody would come."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "his aircraft",
+     "x": 0,
+     "z": -46,
+     "ride": "striker",
+     "say": [
+      "Venn",
+      "Burn it well. Leave them nothing."
+     ]
+    },
+    {
+     "kind": "leave",
+     "name": "the dry river",
+     "x": -94,
+     "z": 64,
+     "stage": 1,
+     "r": 12
+    }
+   ],
+   "posts": [
+    [
+     46,
+     26,
+     13
+    ],
+    [
+     0,
+     -46,
+     15
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      2,
+      20
+     ],
+     [
+      0,
+      -10
+     ],
+     [
+      30,
+      4
+     ]
+    ],
+    [
+     [
+      -44,
+      28
+     ],
+     [
+      -20,
+      -24
+     ],
+     [
+      20,
+      -24
+     ]
+    ]
+   ],
+   "help": 1,
+   "start": [
+    88,
+    95
+   ],
+   "destroys": [
+    "fighter"
+   ],
+   "perk": {
+    "id": "flight",
+    "kind": "call",
+    "name": "Bomber flight",
+    "about": "Hold KEY to call. Roe brings three bombers over the place you are looking at. Once a battle."
+   },
+   "opening": [
+    "Roe",
+    "Whoever is listening, I am in the wreck by the east hut. Please tell Major Venn it is Roe."
+   ],
+   "on_alarm": [
+    "Roe",
+    "They are all running. Is that you?"
+   ]
+  },
+  {
+   "id": "three_aircraft",
+   "name": "Three Aircraft",
+   "at": 6,
+   "map": "dispersal",
+   "hour": 2,
+   "weather": 0,
+   "goal": "Destroy the three bombers that flew to Lindow.",
+   "brief": "Roe has told us where they are kept: three strike aircraft with fresh paint over the markings, parked in the open, a long way from the main field so that nobody asks about them.\n\nThey have been bombing Southgate from here. Tam's mother lives in Southgate.\n\nTam asked to come. Marrow said no, and then she said, \"Do it properly, for him.\"",
+   "effect": "The enemy has no bombers left on this front, and Saltpan Airfield is weaker.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "blow",
+     "name": "the first bomber",
+     "x": -36,
+     "z": -40,
+     "ride": "striker",
+     "say": [
+      "Tam",
+      "That is one."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "the second bomber",
+     "x": 0,
+     "z": -46,
+     "ride": "striker",
+     "say": [
+      "Tam",
+      "Two."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "the third bomber",
+     "x": 36,
+     "z": -40,
+     "ride": "striker",
+     "say": [
+      "Tam",
+      "Three. Thank you. Come back now."
+     ]
+    },
+    {
+     "kind": "leave",
+     "name": "the wadi",
+     "x": 92,
+     "z": 70,
+     "stage": 1,
+     "r": 12
+    }
+   ],
+   "posts": [
+    [
+     -36,
+     -40,
+     15
+    ],
+    [
+     0,
+     -46,
+     15
+    ],
+    [
+     36,
+     -40,
+     15
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      0,
+      -10
+     ],
+     [
+      -50,
+      -10
+     ],
+     [
+      50,
+      -10
+     ]
+    ]
+   ],
+   "help": 1,
+   "destroys": [
+    "striker"
+   ],
+   "weakens": 0.12,
+   "perk": {
+    "id": "skies",
+    "kind": "always",
+    "name": "Clear skies",
+    "about": "The bomber flight can be called once more in every battle."
+   },
+   "opening": [
+    "Roe",
+    "Three of them, in a row, noses to the south. The fresh paint is over the wing numbers."
+   ],
+   "on_alarm": [
+    "Roe",
+    "They will try to move them. They cannot. I took the keys."
+   ],
+   "in_order": true
+  },
+  {
+   "id": "the_relay",
+   "name": "The Relay",
+   "at": 1,
+   "map": "high_battery",
+   "hour": 2,
+   "weather": 5,
+   "goal": "Silence the jammer so that the men up here can hear the truth.",
+   "brief": "Nobody in these mountains has heard Roe's broadcast. There is a jammer in the relay hut, and as long as it runs they will go on dying for Lindow.\n\nThe hut also has the only telephone to Karst. The orders that come down it are kept in a folder in the mess.\n\nIt is snowing hard. You will not see them until they are close, and it works both ways.",
+   "effect": "The soldiers in the passes can hear the radio.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "blow",
+     "name": "the jammer",
+     "x": -46,
+     "z": 24,
+     "prop": "jammer",
+     "say": [
+      "Tam",
+      "I am through. They can hear me up there. They can hear Roe."
+     ]
+    },
+    {
+     "kind": "take",
+     "name": "the orders from Karst",
+     "x": 26,
+     "z": 22,
+     "prop": "papers",
+     "say": [
+      "Venn",
+      "Orders in Rusk's own hand. Read me the last page when you are back."
+     ]
+    },
+    {
+     "kind": "leave",
+     "name": "the sledge track",
+     "x": 96,
+     "z": 64,
+     "stage": 1,
+     "r": 12
+    }
+   ],
+   "posts": [
+    [
+     -46,
+     24,
+     13
+    ],
+    [
+     26,
+     22,
+     13
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      -6,
+      20
+     ],
+     [
+      -6,
+      0
+     ],
+     [
+      20,
+      4
+     ]
+    ]
+   ],
+   "help": 1,
+   "start": [
+    -84,
+    92
+   ],
+   "perk": {
+    "id": "broadcast",
+    "kind": "call",
+    "name": "The broadcast",
+    "about": "Hold KEY to call. Enemies around the place you are looking at keep their heads down for 16 seconds. Once a battle."
+   },
+   "opening": [
+    "Venn",
+    "I trained these men. They are good, and they are cold. Do not kill more than you have to."
+   ],
+   "on_alarm": [
+    "Venn",
+    "They have seen you. I am sorry. Do what you must."
+   ]
+  },
+  {
+   "id": "before_the_truce",
+   "name": "Before the Truce",
+   "at": 3,
+   "map": "high_battery",
+   "hour": 1,
+   "weather": 5,
+   "goal": "Stop the attack they have planned for the hour before the truce.",
+   "brief": "The truce begins at eight. Venn read the orders you brought down and put her finger on one line. \"Seven o'clock,\" she said. \"They attack at seven.\"\n\nThe man who is to lead it is a Colonel Strake, and the shells for it are stacked up on the shelf below the pass.\n\n\"If we warn them that we know, they will only change the hour,\" said Marrow. \"So don't warn them.\"",
+   "effect": "Their attack is late and short of shells. The enemy brings fewer men to every battle here.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "kill",
+     "name": "Colonel Strake",
+     "x": 26,
+     "z": 22,
+     "post": 0,
+     "say": [
+      "Venn",
+      "Then there is nobody to give the order at seven."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "the west shells",
+     "x": -34,
+     "z": -36,
+     "prop": "ammo",
+     "say": [
+      "Tam",
+      "That was loud."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "the east shells",
+     "x": 48,
+     "z": -24,
+     "prop": "ammo",
+     "say": [
+      "Marrow",
+      "No shells, no colonel. Let them try it now."
+     ]
+    },
+    {
+     "kind": "leave",
+     "name": "the goat path",
+     "x": -96,
+     "z": 60,
+     "stage": 1,
+     "r": 12
+    }
+   ],
+   "posts": [
+    [
+     26,
+     22,
+     13
+    ],
+    [
+     -34,
+     -36,
+     14
+    ],
+    [
+     48,
+     -24,
+     14
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      -6,
+      20
+     ],
+     [
+      -6,
+      -30
+     ],
+     [
+      30,
+      4
+     ]
+    ]
+   ],
+   "help": 1,
+   "weakens": 0.1,
+   "start": [
+    -70,
+    94
+   ],
+   "perk": {
+    "id": "shells",
+    "kind": "always",
+    "name": "Captured shells",
+    "about": "Your mortars fire half as many shells again."
+   },
+   "opening": [
+    "Marrow",
+    "Strake is in the mess hut. The clock is running."
+   ],
+   "on_alarm": [
+    "Marrow",
+    "So much for not warning them."
+   ]
+  },
+  {
+   "id": "the_high_battery",
+   "name": "The High Battery",
+   "at": 6,
+   "map": "high_battery",
+   "hour": 2,
+   "weather": 0,
+   "goal": "Destroy the three guns that close the pass.",
+   "brief": "Three guns look down on the only road to Frost Pass. Nothing on wheels gets by them, and nothing on foot does either by day.\n\nVenn's sergeant has sent word on the radio under his coat. The gun crews sleep in the mess hut. The guards do not sleep, and they are the ones who still believe in Rusk.\n\nThe sky is clear and it is bitterly cold. From up there you can see the lights of Karst.",
+   "effect": "The road is open, and Frost Pass is weaker.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "blow",
+     "name": "the west gun",
+     "x": -34,
+     "z": -36,
+     "prop": "gun",
+     "say": [
+      "Tam",
+      "One gun fewer."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "the centre gun",
+     "x": 10,
+     "z": -52,
+     "prop": "gun",
+     "say": [
+      "Tam",
+      "Two. I can see the flash from the road."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "the east gun",
+     "x": 48,
+     "z": -24,
+     "prop": "gun",
+     "say": [
+      "Marrow",
+      "The road is open. I can hardly believe it."
+     ]
+    },
+    {
+     "kind": "leave",
+     "name": "the road down",
+     "x": 96,
+     "z": 8,
+     "stage": 1,
+     "r": 12
+    }
+   ],
+   "posts": [
+    [
+     -34,
+     -36,
+     14
+    ],
+    [
+     10,
+     -52,
+     14
+    ],
+    [
+     48,
+     -24,
+     14
+    ],
+    [
+     26,
+     22,
+     13
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      -6,
+      20
+     ],
+     [
+      -6,
+      -20
+     ],
+     [
+      30,
+      4
+     ]
+    ]
+   ],
+   "help": 1,
+   "weakens": 0.14,
+   "perk": {
+    "id": "trained",
+    "kind": "always",
+    "name": "Mountain training",
+    "about": "Your own squad is back in the fight in half the time."
+   },
+   "opening": [
+    "Venn",
+    "The crews are asleep. The guards are not. Listen for their boots in the snow."
+   ],
+   "on_alarm": [
+    "Venn",
+    "The crews will be on their feet. Be quick."
+   ],
+   "in_order": true
+  },
+  {
+   "id": "the_quiet_street",
+   "name": "The Quiet Street",
+   "at": 1,
+   "map": "weaver_street",
+   "hour": 2,
+   "weather": 1,
+   "goal": "Free the two who have been printing the truth.",
+   "brief": "Somebody in Karst has been printing Roe's words and pushing them under doors. Two days ago the Citadel guard found the press, and the two sisters who worked it.\n\nThey are being held in Weaver Street until morning, one in the school and one in the bakery, so that they cannot speak to each other.\n\nThey can speak to you. Bring them out by the canal steps.",
+   "effect": "People in the outer streets are on your side.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "free",
+     "name": "Ada Lind",
+     "x": -52,
+     "z": -36,
+     "say": [
+      "Ada Lind",
+      "Where is Mina? I am not going without Mina."
+     ]
+    },
+    {
+     "kind": "free",
+     "name": "Mina Lind",
+     "x": -48,
+     "z": 34,
+     "say": [
+      "Mina Lind",
+      "You have Ada? Then I am ready."
+     ]
+    },
+    {
+     "kind": "leave",
+     "name": "the canal steps",
+     "x": 96,
+     "z": -58,
+     "stage": 1,
+     "r": 12
+    }
+   ],
+   "posts": [
+    [
+     -52,
+     -36,
+     13
+    ],
+    [
+     -48,
+     34,
+     13
+    ],
+    [
+     0,
+     -6,
+     14
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      0,
+      20
+     ],
+     [
+      0,
+      10
+     ],
+     [
+      40,
+      12
+     ]
+    ]
+   ],
+   "help": 1,
+   "perk": {
+    "id": "volunteers",
+    "kind": "call",
+    "name": "Fresh volunteers",
+    "about": "Hold KEY to call. Everybody waiting to come back arrives at once, with 15 more reinforcements. Once a battle."
+   },
+   "opening": [
+    "Venn",
+    "One sister is in the school and the other in the bakery. Each will ask about the other first."
+   ],
+   "on_alarm": [
+    "Venn",
+    "The Citadel guard will come from the north. Get the girls out."
+   ]
+  },
+  {
+   "id": "on_the_air",
+   "name": "On the Air",
+   "at": 3,
+   "map": "weaver_street",
+   "hour": 1,
+   "weather": 3,
+   "goal": "Take the transmitter and hold it while Venn speaks.",
+   "brief": "The men who work the transmitter have said that they will leave a door open. They have not said that there will be nobody behind it.\n\nVenn is coming with you as far as the corner. She has written down what she wants to say, and it takes a minute and a half.\n\n\"I have been brave for about a year,\" she said. \"I can manage a minute and a half more.\"",
+   "effect": "The whole city has heard her.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "blow",
+     "name": "the jammer in the square",
+     "x": 0,
+     "z": -6,
+     "prop": "jammer",
+     "say": [
+      "Tam",
+      "The square is clear. The line to the transmitter is open. Hold it for her."
+     ]
+    },
+    {
+     "kind": "hold",
+     "name": "the transmitter",
+     "x": 50,
+     "z": -40,
+     "stage": 1,
+     "secs": 90,
+     "waves": 3,
+     "r": 15
+    }
+   ],
+   "posts": [
+    [
+     0,
+     -6,
+     14
+    ],
+    [
+     50,
+     -40,
+     13
+    ],
+    [
+     46,
+     30,
+     13
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      0,
+      20
+     ],
+     [
+      -30,
+      12
+     ],
+     [
+      0,
+      -40
+     ]
+    ]
+   ],
+   "help": 1,
+   "weakens": 0.08,
+   "perk": {
+    "id": "doubt",
+    "kind": "always",
+    "name": "Second thoughts",
+    "about": "Enemies shoot a tenth less accurately."
+   },
+   "opening": [
+    "Venn",
+    "I am at the corner. I have my piece of paper. Tell me when."
+   ],
+   "on_alarm": [
+    "Venn",
+    "They know. I am coming in all the same."
+   ]
+  },
+  {
+   "id": "the_burning_shift",
+   "name": "The Burning Shift",
+   "at": 6,
+   "map": "weaver_street",
+   "hour": 2,
+   "weather": 4,
+   "goal": "Stop the papers from being burned.",
+   "brief": "Lorries have been going from the archive to the tram shed all night. The Lind sisters followed one. Rusk is having the state papers burned, and a Colonel Harrach is seeing to it.\n\nThe first order is somewhere in there, or it was.\n\n\"If it is gone, he can say anything he likes,\" said Venn. \"So it cannot be gone.\" Take the list of what is left, destroy the lorries, and see to Harrach.",
+   "effect": "The first order is still in the Citadel, and the Citadel is weaker.",
+   "supplies": 2,
+   "steps": [
+    {
+     "kind": "take",
+     "name": "the archive list",
+     "x": -52,
+     "z": -36,
+     "prop": "papers",
+     "say": [
+      "Venn",
+      "Read it to me. No, wait. Read it to all of us, later."
+     ]
+    },
+    {
+     "kind": "kill",
+     "name": "Colonel Harrach",
+     "x": 0,
+     "z": -6,
+     "post": 0,
+     "say": [
+      "Venn",
+      "Harrach. He wrote the names for Lindow."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "the first lorry",
+     "x": 50,
+     "z": -40,
+     "ride": "truck",
+     "say": [
+      "Tam",
+      "That lorry is not going anywhere. Its papers are all over the street."
+     ]
+    },
+    {
+     "kind": "blow",
+     "name": "the second lorry",
+     "x": 46,
+     "z": 30,
+     "ride": "truck",
+     "say": [
+      "Tam",
+      "A lorry down. The sisters are already picking up the papers."
+     ]
+    },
+    {
+     "kind": "leave",
+     "name": "the canal steps",
+     "x": -96,
+     "z": -58,
+     "stage": 1,
+     "r": 12
+    }
+   ],
+   "posts": [
+    [
+     0,
+     -6,
+     14
+    ],
+    [
+     -52,
+     -36,
+     13
+    ],
+    [
+     50,
+     -40,
+     13
+    ],
+    [
+     46,
+     30,
+     13
+    ]
+   ],
+   "patrols": [
+    [
+     [
+      0,
+      20
+     ],
+     [
+      -30,
+      12
+     ],
+     [
+      0,
+      -40
+     ]
+    ],
+    [
+     [
+      30,
+      14
+     ],
+     [
+      30,
+      0
+     ],
+     [
+      60,
+      -60
+     ]
+    ]
+   ],
+   "help": 1,
+   "weakens": 0.15,
+   "perk": {
+    "id": "everything",
+    "kind": "always",
+    "name": "Everything we have",
+    "about": "Every kind of support can be called twice in a battle."
+   },
+   "opening": [
+    "Ada Lind",
+    "Two lorries. We counted them. The list is in the school."
+   ],
+   "on_alarm": [
+    "Mina Lind",
+    "They are lighting fires. Hurry."
+   ]
+  }
+ ]
+}

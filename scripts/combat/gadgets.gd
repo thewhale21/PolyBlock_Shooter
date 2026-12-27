@@ -10,12 +10,12 @@ signal incoming(where: Vector3)
 ## What can be carried besides a rifle and pistol, in menu order.
 const GEAR: Array = [
 	{"id": "launcher", "name": "Rocket launcher", "about": "Shrike RL, key 4. Good against armour and buildings."},
-	{"id": "medic", "name": "Medic bag", "about": "3 throws it. Heals everyone within 6 m of it for half a minute. Three carried."},
-	{"id": "mines", "name": "Vehicle mines", "about": "3 lays one. Enemy vehicles set it off. Three carried."},
-	{"id": "repair", "name": "Repair kit", "about": "3 mends the nearest friendly vehicle by a third. Three uses."},
-	{"id": "ammo", "name": "Ammo bag", "about": "3 throws it. Refills ammunition within 6 m of it for half a minute. Three carried."},
-	{"id": "sensor", "name": "Motion sensor", "about": "3 plants one. Marks enemies within 30 m for 45 seconds. Three carried."},
-	{"id": "beacon", "name": "Spawn beacon", "about": "3 plants a radio you can deploy at, until an enemy finds it."},
+	{"id": "medic", "name": "Medic bag", "about": "Heals everyone within 6 m of it for half a minute. Three carried."},
+	{"id": "mines", "name": "Vehicle mines", "about": "Laid on the ground. Enemy vehicles set them off. Three carried."},
+	{"id": "repair", "name": "Repair kit", "about": "Mends the nearest friendly vehicle by a third. Three uses."},
+	{"id": "ammo", "name": "Ammo bag", "about": "Refills ammunition within 6 m of it for half a minute. Three carried."},
+	{"id": "sensor", "name": "Motion sensor", "about": "Marks enemies within 30 m for 45 seconds. Three carried."},
+	{"id": "beacon", "name": "Spawn beacon", "about": "A radio you can deploy at, until an enemy finds it."},
 ]
 const SMOKE_LIFE: float = 17.0
 const SMOKE_RADIUS: float = 6.0
@@ -176,7 +176,7 @@ func _serve(bag: Dictionary) -> void:
 
 func call_strike(by: Soldier, where: Vector3) -> void:
 	next_strike = battle.now + STRIKE_WAIT * (0.5 if battle.config.perks.has("mortars") else 1.0)
-	strikes.append({"at": where, "next": battle.now + 3.5, "left": STRIKE_SHELLS, "by": by, "falling": null})
+	strikes.append({"at": where, "next": battle.now + 3.5, "left": int(float(STRIKE_SHELLS) * (1.5 if battle.config.perks.has("shells") else 1.0)), "by": by, "falling": null})
 
 
 ## Guns behind the front firing in support of an attack: the same shells, without using up the player's own mortars.

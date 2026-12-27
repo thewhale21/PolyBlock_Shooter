@@ -66,6 +66,10 @@ var melee_wait: float = 0.0
 var wheel_open: bool = false
 var wheel_aim: Vector2 = Vector2.ZERO
 var wheel_since: float = -1.0
+## The wheel on show is the one for support, not orders.
+var wheel_support: bool = false
+## The objective that was being looked at when the wheel came up, or null.
+var wheel_point: CapturePoint = null
 var lamp: SpotLight3D
 var lamp_on: bool = false
 var reload_stage: int = 0
@@ -86,6 +90,12 @@ var prev_position: Vector3 = Vector3.ZERO
 
 ## Vehicle the player could enter right now, for the HUD prompt.
 var nearby: Vehicle = null
+## The mission target within reach, for the HUD prompt, and whether the use key is being held on it.
+var task: Dictionary = {}
+var toiling: bool = false
+## For players who would rather press once than hold.
+var aim_on: bool = false
+var crouch_on: bool = false
 var camera_reach: float = 9.0
 var boarded_at: float = -100.0
 var chute: bool = false
@@ -178,6 +188,8 @@ func _stand_at(where: Vector3) -> void:
 	# The click that chose where to deploy is not a shot.
 	trigger_held = true
 	wished_run = false
+	aim_on = false
+	crouch_on = false
 
 
 func _take_kit() -> void:
@@ -230,7 +242,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		var motion: InputEventMouseMotion = event
-		var scale_by_zoom: float = camera.fov / Settings.fov
+		var scale_by_zoom: float = camera.fov / Settings.fov * lerpf(1.0, Settings.aim_speed, ads)
 		if wheel_open:
 			wheel_aim = (wheel_aim + motion.relative).limit_length(WHEEL)
 			return
@@ -238,14 +250,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		look_yaw = wrapf(look_yaw - motion.relative.x * SENSITIVITY * Settings.sensitivity * scale_by_zoom, -PI, PI)
 		var up: float = -1.0 if Settings.invert else 1.0
 		look_pitch = clampf(look_pitch - up * motion.relative.y * SENSITIVITY * Settings.sensitivity * scale_by_zoom, -1.5, 1.5)
+	elif event.is_action_pressed("aim") and Settings.toggle_aim:
+		aim_on = not aim_on
 	elif event.is_action_pressed("use"):
 		_use_vehicle()
-	elif event.is_action_pressed("orders"):
+	elif event.is_action_pressed("orders") and not wheel_open:
 		wheel_since = battle.now
-	elif event.is_action_released("orders"):
+		wheel_support = false
+	elif event.is_action_pressed("support") and not wheel_open and wheel_since < 0.0:
+		_open_support()
+	elif event.is_action_released("support") and wheel_support and not Input.is_action_pressed("orders"):
+		_release_wheel()
+	elif event.is_action_released("orders") and wheel_since >= 0.0:
 		_release_wheel()
 	elif wheel_open:
-		pass
+		# On a controller the two wheels share a button; the change-weapon button swaps them.
+		if event.is_action_pressed("next_weapon") and not battle.support.left.is_empty():
+			wheel_support = not wheel_support
 	elif event.is_action_pressed("lamp"):
 		lamp_on = not lamp_on
 		sound.play_ui("click", 1.3, -8.0)
@@ -386,11 +407,14 @@ func _physics_process(delta: float) -> void:
 		_operate_vehicle(delta)
 		return
 	nearby = battle.vehicles.usable_near(soldier, 2.2)
+	_work_on_task(delta)
 	if vault_left > 0.0:
 		_vault_step(delta)
 		return
 	var stick: Vector2 = Input.get_vector("left", "right", "forward", "back")
 	var ducking: bool = Input.is_action_pressed("crouch") or Input.is_action_pressed("crouch_alt")
+	if Settings.toggle_crouch and not Controls.pad:
+		ducking = _toggled_crouch()
 	if (Input.is_action_just_pressed("crouch") or Input.is_action_just_pressed("crouch_alt")):
 		if soldier.prone:
 			soldier.prone = false
@@ -442,7 +466,7 @@ func _physics_process(delta: float) -> void:
 		speed = CROUCH
 	elif sprinting:
 		speed = SPRINT
-	elif Input.is_action_pressed("aim"):
+	elif aims():
 		speed = WALK * 0.6
 	var grip: float = 12.0 if is_on_floor() else 2.5
 	var flat: Vector3 = Vector3(velocity.x, 0.0, velocity.z).lerp(wish * speed, minf(1.0, grip * delta))
@@ -689,7 +713,7 @@ func _on_exploded(where: Vector3, radius: float) -> void:
 func _use_vehicle() -> void:
 	if battle.rules.over:
 		return
-	if soldier.vehicle == null and _help_up():
+	if soldier.vehicle == null and (_help_up() or not task.is_empty()):
 		return
 	if soldier.vehicle != null:
 		var ride: Vehicle = soldier.vehicle
@@ -723,9 +747,35 @@ func outside() -> bool:
 	return absf(global_position.x) > limit or absf(global_position.z) > limit
 
 
+## Whether the player is aiming, by holding the button or, if they prefer, by having pressed it once.
+func aims() -> bool:
+	return aim_on if Settings.toggle_aim and not Controls.pad else Input.is_action_pressed("aim")
+
+
+## Stays down until pressed again, or until the player runs, jumps or lies down.
+func _toggled_crouch() -> bool:
+	if Input.is_action_just_pressed("crouch") or Input.is_action_just_pressed("crouch_alt"):
+		crouch_on = not crouch_on
+	if Input.is_action_pressed("sprint") or Input.is_action_just_pressed("jump") or soldier.prone:
+		crouch_on = false
+	return crouch_on
+
+
+## Holding the use key beside a target.
+func _work_on_task(delta: float) -> void:
+	task = battle.rules.mode.task_near(soldier)
+	toiling = not task.is_empty() and has_control() and Input.is_action_pressed("use")
+	if not toiling:
+		battle.rules.mode.rest()
+	elif battle.rules.mode.toil(task, delta):
+		toiling = false
+		arms.toss()
+		sound.play_ui("mend", 0.9, -3.0)
+
+
 ## A medic beside a fallen friend brings them round.
 func _help_up() -> bool:
-	if soldier.calling != "medic":
+	if soldier.calling != "medic" and not battle.rules.mode.everyone_helps():
 		return false
 	var f: Dictionary = battle.rescue.nearest(soldier, 2.8)
 	if f.is_empty():
@@ -826,7 +876,7 @@ func _operate_vehicle(delta: float) -> void:
 func _vehicle_camera(delta: float) -> void:
 	var v: Vehicle = soldier.vehicle
 	var g: VehicleGun = mounted_gun()
-	var aiming: bool = g != null and Input.is_action_pressed("aim")
+	var aiming: bool = g != null and aims()
 	ads = move_toward(ads, 1.0 if aiming else 0.0, delta * 7.0)
 	arms.visible = false
 	var look: Basis = Basis.from_euler(Vector3(look_pitch, look_yaw, 0.0))
@@ -841,7 +891,7 @@ func _vehicle_camera(delta: float) -> void:
 
 
 func _sprinting(stick: Vector2) -> bool:
-	return Input.is_action_pressed("sprint") and stick.y < -0.3 and not soldier.crouching and slide_left <= 0.0 and not Input.is_action_pressed("aim") and not Input.is_action_pressed("fire")
+	return Input.is_action_pressed("sprint") and stick.y < -0.3 and not soldier.crouching and slide_left <= 0.0 and not aims() and not Input.is_action_pressed("fire")
 
 
 func _ceiling_blocks() -> bool:
@@ -934,7 +984,7 @@ func _handle_resupply() -> void:
 			soldier.gear_left = _gear_count()
 
 
-## A tap spots the enemy, and sends the squad to the objective being looked at; letting go of the open wheel gives the order pointed at. The middle cancels.
+## A tap spots the enemy; letting go of the open wheel gives the order pointed at. The middle cancels.
 func _release_wheel() -> void:
 	var was_open: bool = wheel_open
 	var held: bool = wheel_since >= 0.0
@@ -944,22 +994,56 @@ func _release_wheel() -> void:
 		return
 	if not was_open:
 		_spot()
-		_send_squad()
 		return
 	var pick: int = wheel_choice()
 	if pick < 0:
 		return
+	_choose(pick)
+
+
+## Gives the order, or makes the call, that a wheel entry stands for.
+func _choose(pick: int) -> void:
+	if wheel_support:
+		var asked: Array = Support.MENU[pick]
+		if battle.support.give(asked[1], _pointed_at() if asked[2] else soldier.pos):
+			sound.play_ui("radio", 0.9, -6.0)
+		else:
+			sound.play_ui("dry", 0.8, -8.0)
+		return
 	var entry: Array = Leadership.MENU[pick]
-	battle.leadership.give(entry[1], _looked_at() if entry[2] else soldier.pos)
+	battle.leadership.give(entry[1], _pointed_at() if entry[2] else soldier.pos)
 	sound.play_ui("radio", 1.0, -9.0)
+
+
+func wheel_menu() -> Array:
+	return Support.MENU if wheel_support else Leadership.MENU
+
+
+## The support wheel comes up at once: its key does nothing else.
+func _open_support() -> void:
+	if battle.config.mode == "raid":
+		battle.leadership.ordered.emit("The squad is on its own here")
+	elif battle.support.left.is_empty():
+		battle.leadership.ordered.emit("Squad missions in the campaign earn you support to call for")
+	else:
+		wheel_support = true
+		wheel_open = true
+		wheel_point = aimed_point()
+		wheel_since = battle.now
+		wheel_aim = Vector2.ZERO
 
 
 ## Which wheel entry the pointer is on, or -1 in the middle.
 func wheel_choice() -> int:
 	if wheel_aim.length() < WHEEL_DEAD:
 		return -1
-	var n: int = Leadership.MENU.size()
+	var n: int = wheel_menu().size()
 	return posmod(int(roundf(atan2(wheel_aim.x, -wheel_aim.y) / TAU * float(n))), n)
+
+
+## Where an order applies: the objective whose marker is being looked at, or else the spot under the crosshair.
+func _pointed_at() -> Vector3:
+	return wheel_point.pos if wheel_point != null else _looked_at()
 
 
 func _looked_at() -> Vector3:
@@ -989,16 +1073,6 @@ func aimed_point() -> CapturePoint:
 				least = off
 				best = p
 	return best
-
-
-## Attack the objective being looked at, or hold it if it is already ours.
-func _send_squad() -> void:
-	var p: CapturePoint = aimed_point()
-	if p == null or battle.leadership.squad == null:
-		return
-	var ours: bool = battle.rules.mode.is_friendly(p, soldier.team)
-	battle.leadership.give(Leadership.Order.HOLD if ours else Leadership.Order.ATTACK, p.pos)
-	sound.play_ui("radio", 1.0, -9.0)
 
 
 func _spot() -> void:
@@ -1102,11 +1176,12 @@ func _process(delta: float) -> void:
 		visible = false
 		lamp.visible = false
 		return
-	if wheel_open and not Input.is_action_pressed("orders"):
+	if wheel_open and not Input.is_action_pressed("orders") and not Input.is_action_pressed("support"):
 		wheel_open = false
 		wheel_since = -1.0
 	if wheel_since >= 0.0 and not wheel_open and battle.now - wheel_since > WHEEL_HOLD:
 		wheel_open = true
+		wheel_point = aimed_point()
 		wheel_aim = Vector2.ZERO
 		sound.play_ui("click", 1.0, -8.0)
 	_look_with_stick(delta)
@@ -1116,7 +1191,7 @@ func _process(delta: float) -> void:
 		_aim_lamp()
 		return
 	var def: WeaponDef = soldier.weapon().def
-	var aiming: bool = Input.is_action_pressed("aim") and soldier.weapon().reload_left <= 0.0 and held == ""
+	var aiming: bool = aims() and soldier.weapon().reload_left <= 0.0 and held == ""
 	ads = move_toward(ads, 1.0 if aiming else 0.0, delta * 6.5 * def.ads_rate)
 	kick_target = lerpf(kick_target, 0.0, minf(1.0, delta * 9.0))
 	kick = lerpf(kick, kick_target, minf(1.0, delta * 28.0))
@@ -1124,7 +1199,7 @@ func _process(delta: float) -> void:
 	var smooth_position: Vector3 = prev_position.lerp(global_position, Engine.get_physics_interpolation_fraction())
 	camera.global_position = smooth_position + soldier.lean + Vector3(0.0, eye_height, 0.0)
 	tilt = lerpf(tilt, 0.09 if slide_left > 0.0 else (0.06 if vault_left > 0.0 else 0.0), minf(1.0, delta * 9.0))
-	var jolt: Vector3 = Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.6, 1.6)) * shake * shake * 0.06
+	var jolt: Vector3 = Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.6, 1.6)) * shake * shake * 0.06 * Settings.shake
 	# Rounds coming close make it hard to hold still.
 	var nerves: float = soldier.suppression * soldier.suppression * 0.012
 	jolt += Vector3(sin(battle.now * 7.3), sin(battle.now * 5.9 + 1.3), 0.0) * nerves

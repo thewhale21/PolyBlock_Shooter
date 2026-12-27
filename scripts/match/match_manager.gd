@@ -56,7 +56,7 @@ func tick(dt: float) -> void:
 		_count_soldiers()
 		for p in points:
 			var old: int = p.team
-			if mode.can_capture(p) and p.advance(0.25, CAPTURE_RATE * battle.config.capture_pace, CLEAR_RATE, mode.clearing_side()):
+			if mode.can_capture(p) and p.advance(0.25, CAPTURE_RATE * battle.config.capture_pace * battle.support.pace(p), CLEAR_RATE * battle.support.pace(p), mode.clearing_side()):
 				_on_changed(p, old)
 		if not over:
 			mode.watch()

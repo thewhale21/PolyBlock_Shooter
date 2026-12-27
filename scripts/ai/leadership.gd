@@ -10,7 +10,7 @@ enum Order { FREE, FOLLOW, ATTACK, HOLD, STRIKE, SMOKE, AMMO, MEDIC }
 ## The command wheel, clockwise from the top. The third entry says whether it applies to the place being looked at.
 const MENU: Array = [
 	["Attack there", Order.ATTACK, true], ["Mortars there", Order.STRIKE, true], ["Smoke there", Order.SMOKE, true], ["Need ammo", Order.AMMO, false],
-	["Follow me", Order.FOLLOW, false], ["Need a medic", Order.MEDIC, false], ["Hold here", Order.HOLD, false], ["Fight freely", Order.FREE, false],
+	["Follow me", Order.FOLLOW, false], ["Need a medic", Order.MEDIC, false], ["Defend there", Order.HOLD, true], ["Fight freely", Order.FREE, false],
 ]
 const AID_WAIT: float = 25.0
 const SMOKE_WAIT: float = 40.0
@@ -67,6 +67,9 @@ func give(kind: int, where: Vector3) -> void:
 	if wait_for(kind) > 0.0:
 		ordered.emit("Not ready for %d seconds" % int(ceilf(wait_for(kind))))
 		return
+	if kind == Order.STRIKE and not battle.rules.mode.has_guns():
+		ordered.emit("No mortars can reach us here")
+		return
 	if kind == Order.STRIKE:
 		battle.gadgets.call_strike(battle.soldiers.player, where)
 		ordered.emit("Mortars on the way")
@@ -108,7 +111,7 @@ func give(kind: int, where: Vector3) -> void:
 		if battle.rules.mode.shows_points() and Squad.flat_distance(p.pos, anchor) < p.radius + 8.0:
 			squad.point = p
 			title = " " + p.title
-	ordered.emit(("Squad: attacking" if kind == Order.ATTACK else "Squad: holding") + (title if title != "" else " there" if kind == Order.ATTACK else " here"))
+	ordered.emit(("Squad: attacking" if kind == Order.ATTACK else "Squad: defending") + (title if title != "" else " there"))
 
 
 ## One place each around the anchor, in cover if they are to stay.
@@ -136,7 +139,7 @@ func _nearest_friend(to: Vector3, reach: float) -> Soldier:
 	var best: Soldier = null
 	var least: float = reach
 	for s: Soldier in battle.soldiers.near_segment(to, to, reach):
-		if not s.alive or s.is_player or s.team != battle.config.player_team or s.vehicle != null or s.loft != null or s.airborne:
+		if not s.alive or s.is_player or s.captive or s.team != battle.config.player_team or s.vehicle != null or s.loft != null or s.airborne:
 			continue
 		var gap: float = Squad.flat_distance(s.pos, to) * (0.5 if s.squad == squad else 1.0)
 		if gap < least:
@@ -235,7 +238,7 @@ func _ride_along() -> void:
 	var p: Soldier = battle.soldiers.player
 	var v: Vehicle = p.vehicle if p.alive else null
 	for s in squad.members:
-		if not s.alive:
+		if not s.alive or s.captive:
 			continue
 		if s.vehicle != null and s.vehicle != v:
 			if s.vehicle.driver() == null and not s.vehicle.airborne() and absf(s.vehicle.speed) < 2.0:

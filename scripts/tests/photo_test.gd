@@ -3,9 +3,10 @@ extends Node3D
 ## Opens a window, visits every map and saves pictures to logs/shots, with frame rates in logs/photos.txt.
 ## The headless self-test cannot see shaders or lighting; this can. Run by CHECK.bat after the self-test.
 
-const MAPS: Array = ["harrow_valley", "saltpan_airfield", "cinder_coast", "frost_pass", "ironworks", "larkspur_delta", "thornwood", "karst_citadel"]
+const MAPS: Array = ["harrow_valley", "saltpan_airfield", "cinder_coast", "frost_pass", "ironworks", "larkspur_delta", "thornwood", "karst_citadel",
+	"millfield", "whitestone_quarry", "oldhaven", "redstone_canyon", "tel_amara", "eagle_redoubt", "garden_quarter"]
 ## Hour and weather for each map, so every kind of light gets a picture.
-const SKIES: Array = [[0, 0], [1, 0], [0, 4], [0, 5], [2, 0], [0, 0], [0, 1], [1, 0]]
+const SKIES: Array = [[0, 0], [1, 0], [0, 4], [0, 5], [2, 0], [0, 0], [0, 1], [1, 0], [0, 0], [0, 1], [0, 0], [1, 0], [0, 0], [0, 5], [1, 1]]
 const FOLDER: String = "res://logs/shots"
 
 var world: Node3D
@@ -29,6 +30,7 @@ func run() -> void:
 	for i in range(MAPS.size()):
 		await _visit(MAPS[i], i == 0)
 		_save_lines()
+	await _shoot_missions()
 	print("\n".join(lines))
 	_mark("finished")
 	get_tree().quit()
@@ -186,6 +188,7 @@ func _extras(map_id: String) -> void:
 	screen._on_page_read()
 	await _wait(0.2)
 	await _shoot(map_id + "_x4_campaign")
+	await _shoot_menus(map_id)
 	screen.queue_free()
 	var editor: MapEditor = MapEditor.new()
 	panel.add_child(editor)
@@ -229,7 +232,7 @@ func _handling(map_id: String) -> void:
 	await _shoot(map_id + "_9_falling")
 
 
-func _build(map_id: String) -> void:
+func _build(map_id: String, mission: BattleConfig = null) -> void:
 	# The same order as when a battle ends in the game itself: everything goes together.
 	if world != null:
 		_mark("clearing")
@@ -247,11 +250,19 @@ func _build(map_id: String) -> void:
 	config.invincible = true
 	config.hour = SKIES[MAPS.find(map_id)][0]
 	config.weather = SKIES[MAPS.find(map_id)][1]
+	if mission != null:
+		config = mission
+		config.rng_seed = 5
+		config.invincible = true
 	world = Node3D.new()
 	add_child(world)
 	battle = Battle.new()
 	world.add_child(battle)
 	battle.start(config)
+	if mission != null:
+		var targets: RaidView = RaidView.new()
+		world.add_child(targets)
+		targets.setup(battle)
 	for view in [MapView.new(), VehicleView.new(), SoldierView.new(), Effects.new(), Sound.new()]:
 		world.add_child(view)
 		view.setup(battle)
@@ -283,6 +294,32 @@ func _build(map_id: String) -> void:
 	world.add_child(eye)
 
 
+## One picture from the air and one beside the first target for the first mission on each of the small maps.
+func _shoot_missions() -> void:
+	var war: Campaign = Campaign.new()
+	war.keep = false
+	war.begin(Campaign.STANDARD)
+	var seen: Array = []
+	for front in range(war.data["fronts"].size()):
+		war.front = front
+		for m in war.missions():
+			if seen.has(m["map"]):
+				continue
+			seen.append(m["map"])
+			_mark("mission " + str(m["id"]))
+			await _build(MAPS[0], war.mission_config(m["id"]))
+			await _wait(1.0)
+			_look(battle.map.ground(30.0, 80.0) + Vector3(0.0, 62.0, 0.0), battle.map.ground(0.0, -10.0))
+			await _shoot("mission_%s_1" % m["map"])
+			var at: Vector3 = battle.rules.points[0].pos
+			var stand: Vector2 = battle.map.nav.nearest_free(at.x + 6.0, at.z + 7.0)
+			player.deploy(battle.map.ground(stand.x, stand.y), "ar")
+			player.look_yaw = atan2(-(at.x - stand.x), -(at.z - stand.y))
+			battle.focus = player.global_position
+			await _wait(0.6)
+			await _shoot("mission_%s_2" % m["map"])
+
+
 func _soldier(near: Vector3) -> Soldier:
 	var best: Soldier = null
 	var least: float = 1.0e9
@@ -312,6 +349,27 @@ func _wait(seconds: float) -> void:
 	var until: float = battle.now + seconds
 	while battle.now < until and not battle.rules.over:
 		await get_tree().process_frame
+
+
+## The front page, setting up a battle and the loadout with a card pointed at.
+func _shoot_menus(map_id: String) -> void:
+	var over: CanvasLayer = CanvasLayer.new()
+	over.layer = 5
+	add_child(over)
+	var menu: MainMenu = MainMenu.new()
+	over.add_child(menu)
+	await _wait(0.3)
+	await _shoot(map_id + "_y1_home")
+	menu._show_view("battle")
+	await _wait(0.2)
+	await _shoot(map_id + "_y2_battle")
+	menu._show_view("loadout")
+	menu.loadout._on_slot("muzzles")
+	await _wait(1.5)
+	menu.loadout._on_over(Progress.options(Progress.current, "muzzles")[1])
+	await _wait(0.5)
+	await _shoot(map_id + "_y3_loadout")
+	over.queue_free()
 
 
 func _shoot(title: String) -> void:

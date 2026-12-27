@@ -15,6 +15,13 @@ const BATTLES: Array = [
 	{"map": "harrow_valley", "mode": "frontline", "seconds": 60.0},
 	{"map": "thornwood", "mode": "sabotage", "seconds": 60.0},
 	{"map": "ironworks", "mode": "flashpoint", "seconds": 60.0},
+	{"map": "millfield", "mode": "assault", "seconds": 40.0},
+	{"map": "whitestone_quarry", "mode": "sabotage", "seconds": 40.0},
+	{"map": "oldhaven", "mode": "breakthrough", "seconds": 40.0},
+	{"map": "redstone_canyon", "mode": "conquest", "seconds": 40.0},
+	{"map": "tel_amara", "mode": "breakthrough", "seconds": 40.0},
+	{"map": "eagle_redoubt", "mode": "assault", "seconds": 40.0},
+	{"map": "garden_quarter", "mode": "conquest", "seconds": 40.0},
 ]
 const TOUR_SECONDS: float = 7.0
 
@@ -62,7 +69,7 @@ func run() -> void:
 	Engine.time_scale = 4.0
 	Engine.physics_ticks_per_second = 240
 	Engine.max_physics_steps_per_frame = 32
-	print("Self-test running, about four minutes...")
+	print("Self-test running, about six minutes...")
 	_next()
 
 
@@ -269,6 +276,26 @@ func _check_shooting() -> void:
 	_check("Weapon ranges", worse > 1.25 and Temper.handling(short_gun) < Temper.handling(rifle), "at 50 m a submachine gun is %.1f times harder to aim than a rifle" % worse)
 
 
+## Opens every list of the loadout screen and points at every card in it.
+func _check_loadout(panel: LoadoutPanel) -> void:
+	var seen: int = 0
+	var silent: Array = []
+	for entry in LoadoutPanel.SLOTS:
+		panel._on_slot(entry[0])
+		for row in panel._choices():
+			panel._on_over(row)
+			seen += 1
+			if ["muzzles", "unders", "clips"].has(entry[0]) and row[0] != "":
+				var fit: Dictionary = {}
+				fit[entry[0]] = row[0]
+				var gun: WeaponDef = panel.arsenal.weapons["ar"]
+				if GunStats.effects(gun.fitted(fit), gun).is_empty():
+					silent.append(row[0])
+		panel._on_away()
+	panel._on_slot("guns")
+	_check("Loadout screen", seen > 25 and silent.is_empty(), "%d cards%s" % [seen, "" if silent.is_empty() else ", no effect listed for " + ", ".join(silent)])
+
+
 # --- Training -----------------------------------------------------------------------
 
 ## Sets up every step in turn and skips on, which is enough to show that they all work.
@@ -348,7 +375,8 @@ func _begin_tour(sea: bool) -> void:
 		var hunters: bool = menu.config.ai_mix[1] == 55 and int(menu.shares[1].value) == 55
 		menu._set_aim(50, 1)
 		_check("AI settings", hunters and BattleConfig.from_dict(menu.config.to_dict()).ai_aim[1] == 50, "presets move the sliders and are saved")
-		_check("Menu", menu.maps.size() >= 5 and menu.pages.size() == 6, "%d maps, %d pages" % [menu.maps.size(), menu.pages.size()])
+		_check("Menu", menu.maps.size() >= 5 and menu.views.size() == 5, "%d maps, %d screens" % [menu.maps.size(), menu.views.size()])
+		_check_loadout(menu.loadout)
 		menu.queue_free()
 		_check_screens()
 		var message: MessageScreen = MessageScreen.new()
@@ -401,6 +429,7 @@ func _check_screens() -> void:
 	screen.refresh()
 	_check("Campaign", config.capture_pace < 1.0 and war.held(0) == 2 and verdict == "", "%d fronts, %d territories on the first" % [war.data["fronts"].size(), war.owner.size()])
 	screen.queue_free()
+	_check_missions()
 	_check_shooting()
 	var short_of: Array = []
 	for job in Progress.classes():
@@ -411,6 +440,98 @@ func _check_screens() -> void:
 	var radio: Radio = Radio.new()
 	world.add_child(radio)
 	radio.setup(battle, player.sound)
+
+
+## Loads every squad mission, makes sure each target can be walked to, and carries the orders out one after another.
+func _check_missions() -> void:
+	var war: Campaign = Campaign.new()
+	war.keep = false
+	war.begin(Campaign.STANDARD)
+	var problems: Array = []
+	var done: int = 0
+	for front in range(war.data["fronts"].size()):
+		war.front = front
+		for m in war.missions():
+			var trial: Battle = Battle.new()
+			world.add_child(trial)
+			trial.set_physics_process(false)
+			trial.start(war.mission_config(m["id"]))
+			var trouble: String = _carry_out(trial)
+			if trouble != "":
+				problems.append("%s: %s" % [m["name"], trouble])
+			trial.queue_free()
+			done += 1
+	_check_support(war)
+	_check("Squad missions", problems.is_empty() and done >= 15, "%d missions" % done if problems.is_empty() else ", ".join(problems))
+
+
+## Every perk the missions earn reaches a big battle, and every call does something.
+func _check_support(war: Campaign) -> void:
+	war.front = 0
+	for m in war._missions.values():
+		war.missions_done.append(m["id"])
+	var trial: Battle = Battle.new()
+	world.add_child(trial)
+	trial.set_physics_process(false)
+	trial.start(war.config_for("f1_4"))
+	var p: Soldier = trial.soldiers.player
+	trial.soldiers.give_kit(p, ["ar", "pistol"], 1)
+	trial.soldiers.spawn(p, trial.base_position(p.team))
+	for i in range(30):
+		trial._physics_process(1.0 / 60.0)
+	var failed: Array = []
+	for entry in Support.MENU:
+		trial.support.next_call = 0.0
+		trial.support.calls_left = 9
+		var had: int = int(trial.support.left.get(entry[1], 0))
+		if not trial.support.give(entry[1], trial.rules.points[0].pos) or int(trial.support.left[entry[1]]) != had - 1:
+			failed.append(entry[0])
+	for i in range(30):
+		trial._physics_process(1.0 / 60.0)
+	_check("Support calls", failed.is_empty() and trial.config.perks.size() >= 8, "%d calls, %d always on" % [Support.MENU.size(), trial.config.perks.size()] if failed.is_empty() else "did nothing: " + ", ".join(failed))
+	trial.queue_free()
+
+
+func _carry_out(trial: Battle) -> String:
+	var mode: RaidMode = trial.rules.mode
+	var targets: RaidView = RaidView.new()
+	trial.add_child(targets)
+	targets.setup(trial)
+	var p: Soldier = trial.soldiers.player
+	var from: Vector3 = trial.base_position(p.team)
+	trial.soldiers.give_kit(p, ["ar", "pistol"], 1)
+	trial.soldiers.spawn(p, from)
+	for i in range(60):
+		trial._physics_process(1.0 / 60.0)
+	var guards: int = 0
+	for s in trial.soldiers.all:
+		if s.team != p.team and s.alive:
+			guards += 1
+	if guards < 6:
+		return "only %d guards" % guards
+	if mode.alert:
+		return "seen at the start"
+	for round_of in range(mode.steps.size()):
+		for step in mode.steps:
+			if not mode.is_open(step):
+				continue
+			var at: Vector3 = step["point"].pos
+			var path: PackedVector2Array = trial.map.nav.find_path(from, at)
+			if path.is_empty():
+				return "no way to %s" % step["name"]
+			var end: Vector2 = path[path.size() - 1]
+			p.pos = trial.map.ground(end.x, end.y)
+			if RaidMode.WORK.has(step["kind"]):
+				if mode.task_near(p) != step:
+					return "cannot reach %s" % step["name"]
+				mode.toil(step, 10.0)
+				if step["kind"] == "blow":
+					mode._complete(step)
+			elif step["kind"] == "leave" and Squad.flat_distance(p.pos, at) > step["point"].radius:
+				return "cannot get to %s" % step["name"]
+			else:
+				mode._complete(step)
+	return "" if trial.rules.over and trial.rules.winner == p.team else "it does not end"
 
 
 func _on_cam_done() -> void:
@@ -545,11 +666,13 @@ func _tour_start(kind: String) -> void:
 		battle.gadgets.next_strike = 0.0
 		for order in Leadership.MENU:
 			battle.leadership.give(order[1], open + Vector3(0.0, 0.0, -90.0))
-		# A tap on an objective sends the squad there.
+		# An order given while looking at an objective sends the squad there.
 		var aim_at: CapturePoint = battle.rules.points[0]
 		player.camera.global_position = open + Vector3(0.0, 1.6, 0.0)
 		player.camera.look_at(aim_at.pos + Vector3(0.0, 8.0, 0.0), Vector3.UP)
-		player._send_squad()
+		player.wheel_support = false
+		player.wheel_point = player.aimed_point()
+		player._choose(0)
 		if battle.leadership.squad.point == null:
 			tour_results.append("squad did not go to the objective")
 	else:

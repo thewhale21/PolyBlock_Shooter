@@ -306,7 +306,7 @@ func usable_near(s: Soldier, reach: float) -> Vehicle:
 	var best: Vehicle = null
 	var best_d: float = 1.0e9
 	for v in all:
-		if not v.alive or not v.covers(s.pos, reach):
+		if not v.alive or v.locked or not v.covers(s.pos, reach):
 			continue
 		if v.team != s.team and v.occupants() > 0:
 			continue

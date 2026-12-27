@@ -56,7 +56,7 @@ func populate() -> void:
 			player.role = "Player"
 		var squad: Squad = null
 		for i in range(count):
-			if i % battle.config.squad_size == 0:
+			if i % battle.rules.mode.squad_size(team) == 0:
 				squad = Squad.new()
 				squad.id = battle.commanders[team].squads.size()
 				squad.team = team
@@ -224,7 +224,7 @@ func tick(dt: float) -> void:
 		s.suppression = maxf(0.0, s.suppression - dt * 0.28)
 		if battle.now - s.last_hurt > 7.0 and s.health < 100.0:
 			s.health = minf(100.0, s.health + dt * 9.0)
-		if s.is_player or s.team == battle.config.dormant and not s.airborne and s.down_until <= 0.0:
+		if s.is_player or s.captive or s.team == battle.config.dormant and not s.airborne and s.down_until <= 0.0:
 			continue
 		if s.vehicle != null:
 			if s.id % 2 == _parity:
@@ -418,7 +418,7 @@ func suppress(s: Soldier, amount: float, source: Vector3) -> void:
 
 
 func hurt(s: Soldier, amount: float, attacker: Soldier, shove: Vector3, label: String, headshot: bool) -> void:
-	if not s.alive or battle.rules.over:
+	if not s.alive or s.captive or battle.rules.over:
 		return
 	if battle.now < s.safe_until and attacker != s:
 		return
@@ -427,7 +427,7 @@ func hurt(s: Soldier, amount: float, attacker: Soldier, shove: Vector3, label: S
 			return
 		amount *= float(battle.config.level()["player_damage"])
 		hurt_player.emit(amount, attacker.pos)
-	s.health -= amount
+	s.health -= amount * battle.rules.mode.hurts(s) * battle.support.hurts(s)
 	if attacker.is_player and attacker != s:
 		s.player_harm += amount
 	s.last_hurt = battle.now
@@ -452,7 +452,7 @@ func _kill(s: Soldier, attacker: Soldier, label: String, headshot: bool, shove: 
 	s.clear_path()
 	s.target = null
 	s.target_visible = false
-	s.respawn_at = battle.now + battle.config.respawn_delay + battle.rng.randf() * 3.0 + battle.rules.mode.respawn_extra(s.team)
+	s.respawn_at = battle.now + battle.support.wait_after(s, battle.config.respawn_delay + battle.rng.randf() * 3.0) + battle.rules.mode.respawn_extra(s.team)
 	if attacker != s and attacker.team != s.team:
 		attacker.kills += 1
 	killed.emit(s, attacker, label, headshot, shove)

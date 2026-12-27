@@ -231,7 +231,7 @@ static func roof(kit: MeshKit, r: Dictionary, look: String) -> void:
 	var sheet: bool = look == "sheet"
 	kit.mat = MeshKit.Mat.SHEET if sheet else MeshKit.Mat.TILES
 	kit.tag = 0.0
-	var color: Color = r["color"] if sheet else Color(0.50, 0.27, 0.19).lerp(r["color"], 0.3)
+	var color: Color = r["color"] if sheet else r.get("tile", Color(0.50, 0.27, 0.19).lerp(r["color"], 0.3))
 	kit.roof(c, s, color)
 	# Close the eaves, or you can see up inside the roof from the ground.
 	kit.mat = MeshKit.Mat.PLANKS

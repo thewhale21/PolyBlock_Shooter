@@ -10,6 +10,9 @@ var team: int = 0
 ## The player, for the one squad that takes orders from them; `led` is on while an order stands.
 var leader: Soldier = null
 var led: bool = false
+## Placed by the mode, so its commander leaves it alone; and off its guard, so it walks.
+var kept: bool = false
+var stroll: bool = false
 var members: Array[Soldier] = []
 var order: int = Order.ATTACK
 var point: CapturePoint = null

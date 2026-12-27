@@ -15,7 +15,7 @@ if ($Voice -ne "") {
 }
 $speaker.Rate = 2
 $lines = New-Object System.Collections.Generic.List[string]
-foreach ($t in @("Man down", "Mortars on the way", "Smoke out", "Ammunition topped up", "Patched up", "Squad: attacking there", "Squad: holding here",
+foreach ($t in @("Man down", "Mortars on the way", "Smoke out", "Ammunition topped up", "Patched up", "Squad: attacking there", "Squad: defending there",
         "Squad: fighting on our own", "Squad: on you", "Squad: no way to reach that", "Nobody is close enough to help", "Nobody is close enough to throw smoke there",
         "Spawn beacon lost", "The next sector is open", "That's it, we've won", "Fall back, it's over", "Cease fire", "Enemy spotted",
         "West bridge destroyed", "East bridge destroyed", "Far west bridge destroyed", "Far east bridge destroyed",
@@ -36,7 +36,7 @@ foreach ($file in $maps) {
         $lines.Add("We have taken " + $p.name)
         $lines.Add("We are losing " + $p.name)
         $lines.Add("Squad: attacking " + $p.name)
-        $lines.Add("Squad: holding " + $p.name)
+        $lines.Add("Squad: defending " + $p.name)
     }
 }
 $made = 0

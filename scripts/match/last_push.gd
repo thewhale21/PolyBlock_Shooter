@@ -41,7 +41,16 @@ func launch(team: int) -> void:
 	used[team] = true
 	# The two sides never get theirs on top of each other.
 	_next = battle.now + 45.0
-	var target: Vector3 = _strongest(1 - team)
+	send(team, _strongest(1 - team))
+	var issued: bool = false
+	for kind in ARMOUR:
+		if battle.config.allows_vehicle(kind, team) and battle.vehicles.defs.has(kind):
+			issued = _issue(kind, team) or issued
+	battle.rules.announced.emit("%s heavy bombers inbound%s" % [Factions.info(team)["name"], ", armour at the base" if issued else ""], team)
+
+
+## Three heavy bombers over one place.
+func send(team: int, target: Vector3) -> void:
 	var way: Vector3 = target - battle.base_position(team)
 	way = Vector3(way.x, 0.0, way.z).normalized()
 	var across: Vector3 = Vector3(way.z, 0.0, -way.x)
@@ -50,11 +59,6 @@ func launch(team: int) -> void:
 		"planes": [Vector3.ZERO, across * 26.0 - way * 22.0, across * -26.0 - way * 22.0], "dropped": 0, "target": target}
 	raids.append(raid)
 	raid_started.emit(raid)
-	var issued: bool = false
-	for kind in ARMOUR:
-		if battle.config.allows_vehicle(kind, team) and battle.vehicles.defs.has(kind):
-			issued = _issue(kind, team) or issued
-	battle.rules.announced.emit("%s heavy bombers inbound%s" % [Factions.info(team)["name"], ", armour at the base" if issued else ""], team)
 
 
 ## Where the other side has most soldiers: an objective still being fought over, or their base in a deathmatch.

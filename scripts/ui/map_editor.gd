@@ -29,7 +29,7 @@ const PIECES: Array = [
 	["Landing boat", "vehicles", {"type": "launch", "afloat": true}], ["Patrol boat", "vehicles", {"type": "patrol", "afloat": true}],
 ]
 ## Land to borrow colours, trees and light from.
-const LANDS: Array = [["Meadow", "harrow_valley"], ["Desert", "saltpan_airfield"], ["Seaside", "cinder_coast"], ["Snow", "frost_pass"], ["Industrial", "ironworks"], ["Wheat fields", "larkspur_delta"], ["Autumn wood", "thornwood"], ["Old city", "karst_citadel"]]
+const LANDS: Array = [["Meadow", "harrow_valley"], ["Desert", "saltpan_airfield"], ["Seaside", "cinder_coast"], ["Snow", "frost_pass"], ["Industrial", "ironworks"], ["Wheat fields", "larkspur_delta"], ["Autumn wood", "thornwood"], ["Old city", "karst_citadel"], ["Red desert", "redstone_canyon"], ["Quarry", "whitestone_quarry"], ["Garden city", "garden_quarter"]]
 const LISTS: Array = ["points", "vehicles", "structures", "bases", "hills", "forests"]
 
 ## Kept between visits, so testing a map and coming back returns to it.
@@ -54,7 +54,7 @@ var maps: Array = []
 
 
 func setup() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	UiKit.screen(self)
 	maps = DataLoader.maps()
 	def = last_def if not last_def.is_empty() else _blank(maps[0]["path"])
 	var panel: PanelContainer = UiKit.panel(PANEL)
@@ -492,7 +492,7 @@ func _draw() -> void:
 			span = Vector2(span.y, span.x)
 		var tone: Color = {"house": Color(0.80, 0.62, 0.45), "apartment": Color(0.66, 0.67, 0.68), "factory": Color(0.62, 0.40, 0.32), "bunker": Color(0.45, 0.46, 0.44), "rocks": Color(0.5, 0.5, 0.48)}.get(e[0], Color(0.72, 0.70, 0.60))
 		draw_rect(Rect2(to_screen(where("structures", e) - span * 0.5), span * k), tone)
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = UiKit.font()
 	for team in range(2):
 		var b: Vector2 = to_screen(where("bases", def["bases"][team]))
 		draw_arc(b, 26.0 * k, 0.0, TAU, 40, Factions.color(team), 3.0)

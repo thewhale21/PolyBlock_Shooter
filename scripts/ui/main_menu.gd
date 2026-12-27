@@ -1,6 +1,7 @@
 class_name MainMenu
 extends Control
-## Battle setup screen. Fills in a BattleConfig and hands it over.
+## The front page: a list down the side, and beside it the campaign, setting up a battle, the loadout and the settings.
+## Fills in a BattleConfig and hands it over.
 
 signal start_requested(config: BattleConfig)
 signal quit_requested
@@ -10,7 +11,8 @@ signal settings_changed
 signal tune_requested
 signal training_requested
 
-const MUTED: Color = Color(0.75, 0.78, 0.74)
+const MUTED: Color = UiKit.MUTED
+const RAIL: float = 290.0
 
 var config: BattleConfig = BattleConfig.new()
 var maps: Array = []
@@ -21,7 +23,24 @@ var name_box: LineEdit
 var saved: OptionButton
 var objectives: HSlider
 var pages: Array[Control] = []
-var frame: PanelContainer
+## The panels beside the list, the buttons of the list and the pages of the battle panel.
+var views: Dictionary = {}
+var nav: Dictionary = {}
+var tabs: Array[Button] = []
+var view: String = "home"
+var arsenal: Arsenal
+var loadout: LoadoutPanel = null
+var sketch: MapSketch
+var map_title: Label
+var quick_map: Label
+var quick_mode: Label
+var quick_kit: Label
+var quick_gun: Label
+## How the campaign stands, filled in by the shell, and whether a battle has been fought this time.
+var war_title: String = "The war for the valley"
+var war_note: String = "Five chapters and sixty battles, with a story told as you go."
+var war_begun: bool = false
+var fought: bool = false
 ## The style sliders, so that a preset can move them.
 var shares: Array[HSlider] = []
 var presets: OptionButton
@@ -29,7 +48,8 @@ var moving: bool = false
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	UiKit.screen(self)
+	arsenal = Arsenal.new()
 	maps = DataLoader.maps()
 	_build()
 
@@ -38,51 +58,200 @@ func _build() -> void:
 	for child in get_children():
 		child.queue_free()
 	pages.clear()
-	var panel: PanelContainer = UiKit.panel(600.0)
-	panel.position = Vector2(56.0, 40.0)
+	views.clear()
+	nav.clear()
+	tabs.clear()
+	loadout = null
+	var rail: PanelContainer = PanelContainer.new()
+	rail.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	rail.offset_right = RAIL
+	rail.add_theme_stylebox_override("panel", UiKit.box(Color(UiKit.INK, 0.90), 26.0, 30.0))
+	add_child(rail)
+	var side: VBoxContainer = UiKit.column(6)
+	rail.add_child(side)
+	var name_block: VBoxContainer = UiKit.column(-10)
+	side.add_child(name_block)
+	name_block.add_child(UiKit.title("POLYBLOCK", 42))
+	name_block.add_child(UiKit.title("SHOOTER", 42, UiKit.ACCENT))
+	side.add_child(UiKit.label("Version %s" % str(ProjectSettings.get_setting("application/config/version", "0")), 13, UiKit.MUTED))
+	var air: Control = Control.new()
+	air.custom_minimum_size = Vector2(0.0, 22.0)
+	side.add_child(air)
+	for entry in [["Home", _show_view.bind("home")], ["Campaign", _on_campaign], ["Single battle", _show_view.bind("battle")], ["Loadout", _show_view.bind("loadout")], ["Training", _on_training], ["Map editor", _on_editor], ["Settings", _show_view.bind("settings")], ["Controls", _show_view.bind("controls")]]:
+		var b: Button = UiKit.item(entry[0], 21, entry[1])
+		b.custom_minimum_size = Vector2(RAIL - 52.0, 50.0)
+		side.add_child(b)
+		nav[{"Single battle": "battle"}.get(entry[0], str(entry[0]).to_lower())] = b
+	var gap: Control = Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_child(gap)
+	side.add_child(UiKit.item("Quit", 17, _on_quit))
+	_home_view()
+	_battle_view()
+	_loadout_view()
+	_options_page(_view("settings", "Settings"))
+	_controls_page(_view("controls", "Controls"))
+	_show_view(view)
+
+
+## A panel beside the list, with its name at the top. Only one shows at a time.
+func _view(id: String, title: String) -> VBoxContainer:
+	var panel: PanelContainer = UiKit.panel(0.0)
+	panel.position = Vector2(RAIL + 28.0, 30.0)
 	add_child(panel)
-	frame = panel
-	var box: VBoxContainer = UiKit.column(9)
+	views[id] = panel
+	var box: VBoxContainer = UiKit.column(14)
 	panel.add_child(box)
-	box.add_child(UiKit.label("POLYBLOCK SHOOTER", 40))
-	var tabs: HBoxContainer = HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
-	box.add_child(tabs)
-	var titles: Array = ["Battle", "Forces", "AI", "Saved setups", "Settings", "Controls"]
-	for i in range(titles.size()):
-		tabs.add_child(UiKit.button(titles[i], 15, _show_page.bind(i)))
-	var holder: MarginContainer = MarginContainer.new()
-	holder.custom_minimum_size = Vector2(0.0, 430.0)
-	box.add_child(holder)
-	for i in range(titles.size()):
-		var page: VBoxContainer = UiKit.column(10)
-		holder.add_child(page)
-		pages.append(page)
-	_battle_page(pages[0])
-	_forces_page(pages[1])
-	_ai_page(pages[2])
-	_saved_page(pages[3])
-	_options_page(pages[4])
-	_controls_page(pages[5])
-	_show_page(0)
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	var start: Button = UiKit.button("Start battle", 24, _on_start)
-	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(start)
-	row.add_child(UiKit.button("Campaign", 24, _on_campaign))
-	row.add_child(UiKit.button("Training", 16, _on_training))
-	row.add_child(UiKit.button("Map editor", 16, _on_editor))
-	row.add_child(UiKit.button("Quit", 16, _on_quit))
-	box.add_child(row)
+	if title != "":
+		box.add_child(UiKit.title(title, 32))
+	return box
+
+
+func _show_view(id: String) -> void:
+	view = id
+	quick_map.text = _map_name()
+	quick_mode.text = _mode_name()
+	quick_kit.text = "%s, level %d" % [Progress.info(Progress.current)["name"], Progress.level(Progress.current)]
+	quick_gun.text = arsenal.weapons[Progress.kit(Progress.current)["guns"]].title
+	for key in views:
+		views[key].visible = key == id
+	for key in nav:
+		UiKit.choose(nav[key], key == id)
 
 
 func _show_page(index: int) -> void:
 	for i in range(pages.size()):
 		pages[i].visible = i == index
-	# The settings page is wide; go back to size afterwards.
-	if frame != null:
-		frame.reset_size.call_deferred()
+		UiKit.mark(tabs[i], i == index)
+
+
+# --- Front page --------------------------------------------------------------------
+
+func _home_view() -> void:
+	var holder: VBoxContainer = UiKit.column(18)
+	holder.position = Vector2(RAIL + 28.0, 30.0)
+	add_child(holder)
+	views["home"] = holder
+	if not war_begun and not fought and _is_new():
+		var first: PanelContainer = UiKit.panel(620.0)
+		holder.add_child(first)
+		var lesson: VBoxContainer = UiKit.column(10)
+		first.add_child(lesson)
+		lesson.add_child(UiKit.heading("NEW HERE?"))
+		lesson.add_child(UiKit.wrapped("Seventeen short lessons on a quiet practice ground: moving, shooting, giving orders, driving and flying. Skip any of them.", 16, 570.0))
+		var learn: Button = UiKit.primary("Start training", 20, _on_training)
+		learn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		lesson.add_child(learn)
+	var war: PanelContainer = UiKit.panel(620.0)
+	holder.add_child(war)
+	var box: VBoxContainer = UiKit.column(10)
+	war.add_child(box)
+	box.add_child(UiKit.heading("CAMPAIGN"))
+	box.add_child(UiKit.title(war_title, 32))
+	box.add_child(UiKit.wrapped(war_note, 16, 570.0))
+	var go: Button = UiKit.primary("Continue the war" if war_begun else "Start the war", 20, _on_campaign)
+	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.add_child(go)
+	var pair: HBoxContainer = UiKit.line_up(18)
+	holder.add_child(pair)
+	var quick: PanelContainer = UiKit.panel(301.0)
+	pair.add_child(quick)
+	var fight: VBoxContainer = UiKit.column(8)
+	quick.add_child(fight)
+	fight.add_child(UiKit.heading("SINGLE BATTLE"))
+	quick_map = UiKit.title("", 22)
+	fight.add_child(quick_map)
+	quick_mode = UiKit.label("", 15, UiKit.MUTED)
+	fight.add_child(quick_mode)
+	fight.add_child(UiKit.button("Fight here again" if fought else "Fight here", 16, _on_start))
+	fight.add_child(UiKit.button("Choose map and rules", 16, _show_view.bind("battle")))
+	var kit: PanelContainer = UiKit.panel(301.0)
+	pair.add_child(kit)
+	var arms: VBoxContainer = UiKit.column(8)
+	kit.add_child(arms)
+	arms.add_child(UiKit.heading("YOUR SOLDIER"))
+	quick_kit = UiKit.title("", 22)
+	arms.add_child(quick_kit)
+	quick_gun = UiKit.label("", 15, UiKit.MUTED)
+	arms.add_child(quick_gun)
+	arms.add_child(UiKit.button("Change loadout", 16, _show_view.bind("loadout")))
+	arms.add_child(UiKit.button("Training", 16, _on_training))
+
+
+## Whether nobody has earned anything on this PC yet.
+func _is_new() -> bool:
+	for id in Progress.xp:
+		if int(Progress.xp[id]) > 0:
+			return false
+	return true
+
+
+func _map_name() -> String:
+	for m in maps:
+		if m["path"] == config.map_path:
+			return m["name"]
+	return ""
+
+
+func _mode_name() -> String:
+	for m in GameMode.LIST:
+		if m["id"] == config.mode:
+			return m["name"]
+	return ""
+
+
+func _loadout_view() -> void:
+	var box: VBoxContainer = _view("loadout", "")
+	loadout = LoadoutPanel.new()
+	box.add_child(loadout)
+	loadout.setup(arsenal)
+	loadout.changed.connect(_on_kit)
+
+
+func _on_kit() -> void:
+	Progress.save_file()
+
+
+# --- Setting up a battle -------------------------------------------------------------
+
+func _battle_view() -> void:
+	var box: VBoxContainer = _view("battle", "Single battle")
+	var body: HBoxContainer = UiKit.line_up(30)
+	box.add_child(body)
+	var left: VBoxContainer = UiKit.column(14)
+	left.custom_minimum_size = Vector2(620.0, 0.0)
+	body.add_child(left)
+	var row: HBoxContainer = UiKit.line_up(4)
+	left.add_child(row)
+	var titles: Array = ["Map and mode", "Forces", "AI", "Saved setups"]
+	for i in range(titles.size()):
+		var t: Button = UiKit.tab(titles[i], 16, _show_page.bind(i))
+		row.add_child(t)
+		tabs.append(t)
+	var holder: MarginContainer = MarginContainer.new()
+	holder.custom_minimum_size = Vector2(0.0, 500.0)
+	left.add_child(holder)
+	for i in range(titles.size()):
+		var page: VBoxContainer = UiKit.column(10)
+		holder.add_child(page)
+		pages.append(page)
+	var right: VBoxContainer = UiKit.column(10)
+	right.custom_minimum_size = Vector2(360.0, 0.0)
+	body.add_child(right)
+	sketch = MapSketch.new()
+	sketch.setup(360.0)
+	right.add_child(sketch)
+	map_title = UiKit.title("", 24)
+	right.add_child(map_title)
+	about_map = UiKit.wrapped("", 14, 360.0)
+	right.add_child(about_map)
+	var start: Button = UiKit.primary("Start battle", 24, _on_start)
+	right.add_child(start)
+	_battle_page(pages[0])
+	_forces_page(pages[1])
+	_ai_page(pages[2])
+	_saved_page(pages[3])
+	_show_page(0)
 
 
 # --- Pages -----------------------------------------------------------------------
@@ -95,7 +264,6 @@ func _battle_page(box: Control) -> void:
 		if maps[i]["path"] == config.map_path:
 			current = i
 	UiKit.choice(box, "Map", names, current, _set_map)
-	about_map = _note(box)
 	var modes: Array = []
 	var picked: int = 0
 	for i in range(GameMode.LIST.size()):
@@ -113,10 +281,11 @@ func _battle_page(box: Control) -> void:
 		skies.append(w["name"])
 	UiKit.choice(box, "Weather", skies, config.weather, _set_weather)
 	objectives = UiKit.slider(box, "Objectives", 1, 7, 1, config.objectives, _set_objectives)
-	UiKit.slider(box, "Tickets", 50, 1000, 50, config.tickets, _set_tickets)
+	UiKit.slider(box, "Reinforcements each", 50, 1000, 50, config.tickets, _set_tickets)
 	UiKit.slider(box, "Time limit (minutes)", 5, 60, 5, int(config.time_limit / 60.0), _set_time)
-	UiKit.slider(box, "Respawn delay (seconds)", 0, 20, 1, int(config.respawn_delay), _set_respawn)
+	UiKit.slider(box, "Wait after dying (seconds)", 0, 20, 1, int(config.respawn_delay), _set_respawn)
 	UiKit.check(box, "You cannot be hurt", config.invincible, _set_invincible)
+	_note(box).text = "Every soldier lost costs that side one reinforcement. In most modes, the side that runs out loses."
 	_set_map(current)
 	_set_mode(picked)
 
@@ -129,12 +298,12 @@ func _forces_page(box: Control) -> void:
 	UiKit.choice(box, "North army", names, int(config.factions[1]), _set_faction.bind(1))
 	UiKit.slider(box, "South soldiers", 6, 128, 2, int(config.soldiers[0]), _set_soldiers.bind(0))
 	UiKit.slider(box, "North soldiers", 6, 128, 2, int(config.soldiers[1]), _set_soldiers.bind(1))
-	UiKit.choice(box, "You fight for the", ["South", "North"], config.player_team, _set_team)
-	box.add_child(UiKit.label("Vehicles", 16))
+	UiKit.choice(box, "You fight for the", ["South, at the bottom of the map", "North, at the top of the map"], config.player_team, _set_team)
+	box.add_child(UiKit.heading("Vehicles"))
 	var fleet: GridContainer = _grid(box, 3)
 	for d in DataLoader.collect("vehicles.json", "vehicles", "id"):
 		UiKit.tick(fleet, str(d["name"]), config.has_vehicle(str(d["id"])), _set_vehicle.bind(str(d["id"])))
-	box.add_child(UiKit.label("Weapons the AI may carry", 16))
+	box.add_child(UiKit.heading("Weapons the AI may carry"))
 	var guns: GridContainer = _grid(box, 3)
 	for d in DataLoader.collect("weapons.json", "weapons", "id"):
 		if str(d["slot"]) == "primary":
@@ -145,7 +314,8 @@ func _ai_page(box: Control) -> void:
 	var levels: Array = []
 	for d in BattleConfig.DIFFICULTY:
 		levels.append(d["name"])
-	UiKit.choice(box, "Skill", levels, config.difficulty, _set_difficulty)
+	_note(box).text = "Leave this page alone for a normal battle. It is here for anybody who wants to tune how soldiers behave."
+	UiKit.choice(box, "Skill of every soldier", levels, config.difficulty, _set_difficulty)
 	UiKit.slider(box, "Enemy accuracy, %", 25, 200, 5, int(config.ai_aim[1]), _set_aim.bind(1))
 	UiKit.slider(box, "Friendly accuracy, %", 25, 200, 5, int(config.ai_aim[0]), _set_aim.bind(0))
 	UiKit.choice(box, "Vehicle crews", BattleConfig.CREWS, config.crews, _set_crews)
@@ -155,13 +325,13 @@ func _ai_page(box: Control) -> void:
 	presets = UiKit.choice(box, "How they play", names, config.temper_preset(), _set_temper)
 	shares.clear()
 	for i in range(config.ai_mix.size()):
-		shares.append(UiKit.slider(box, "      " + str(Temper.STYLE_NAMES[i]) + "s", 0, 100, 1, int(config.ai_mix[i]), _set_share.bind(i)))
+		shares.append(UiKit.slider(box, "      " + (str(Temper.STYLE_NAMES[i]) + "s").replace("mans", "men"), 0, 100, 1, int(config.ai_mix[i]), _set_share.bind(i)))
 	box.add_child(UiKit.label("The numbers are shares: 40 and 20 means twice as many of the first.", 13, MUTED))
 
 
 func _saved_page(box: Control) -> void:
 	box.add_child(UiKit.label("Keep the current map, mode and forces as a setup you can load again or share.", 14, MUTED))
-	var row: HBoxContainer = HBoxContainer.new()
+	var row: HBoxContainer = UiKit.line_up(8)
 	name_box = LineEdit.new()
 	name_box.placeholder_text = "Name this setup"
 	name_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -172,7 +342,7 @@ func _saved_page(box: Control) -> void:
 	saved = OptionButton.new()
 	for title in list:
 		saved.add_item(title)
-	var load_row: HBoxContainer = HBoxContainer.new()
+	var load_row: HBoxContainer = UiKit.line_up(8)
 	saved.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	load_row.add_child(saved)
 	var load_button: Button = UiKit.button("Load", 16, _on_load)
@@ -188,7 +358,7 @@ func _saved_page(box: Control) -> void:
 	if not DataLoader.problems.is_empty():
 		var text: Label = UiKit.label("Problems found in data files:\n" + "\n".join(DataLoader.problems.slice(0, 8)), 13, Color(1.0, 0.65, 0.45))
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		text.custom_minimum_size = Vector2(520.0, 0.0)
+		text.custom_minimum_size = Vector2(600.0, 0.0)
 		box.add_child(text)
 
 
@@ -221,14 +391,13 @@ func _controls_page(box: Control) -> void:
 func _note(box: Control) -> Label:
 	var l: Label = UiKit.label("", 13, MUTED)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(540.0, 0.0)
+	l.custom_minimum_size = Vector2(600.0, 0.0)
 	box.add_child(l)
 	return l
 
 
 func _grid(box: Control, columns: int) -> GridContainer:
-	var grid: GridContainer = GridContainer.new()
-	grid.columns = columns
+	var grid: GridContainer = UiKit.grid(columns, 4)
 	box.add_child(grid)
 	return grid
 
@@ -239,9 +408,11 @@ func _set_map(i: int) -> void:
 	if i >= maps.size():
 		return
 	config.map_path = maps[i]["path"]
-	about_map.text = "%s  %d objectives." % [maps[i]["about"], maps[i]["points"]]
+	map_title.text = maps[i]["name"]
+	about_map.text = maps[i]["about"]
 	if objectives != null:
 		objectives.max_value = maps[i]["points"]
+	sketch.show_map(config.map_path, config.objectives)
 
 
 func _set_mode(i: int) -> void:
@@ -259,6 +430,7 @@ func _set_weather(i: int) -> void:
 
 func _set_objectives(v: int) -> void:
 	config.objectives = v
+	sketch.show_map(config.map_path, v)
 
 
 func _set_soldiers(v: int, team: int) -> void:
