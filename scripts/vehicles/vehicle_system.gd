@@ -598,6 +598,7 @@ func hurt(v: Vehicle, pierce: float, attacker: Soldier, label: String, dir: Vect
 			break
 	v.last_harm = "%s, %d by %s, %.1f m up" % [label, int(amount), attacker.title() if attacker != null else "nobody", v.pos.y - battle.map.height_at(v.pos.x, v.pos.z)]
 	v.health -= amount
+	v.last_hit_at = battle.now
 	if attacker != null and attacker.is_player:
 		hit.emit(v, amount, true)
 	if v.health <= 0.0:

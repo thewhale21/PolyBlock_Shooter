@@ -25,6 +25,9 @@ void vertex() {
 void fragment() {
 	vec3 c = mix(grass, dry, smoothstep(0.30, 0.72, noise(at.xz * 0.021) * 0.6 + noise(at.xz * 0.057 + 9.0) * 0.4));
 	c *= 0.80 + 0.40 * noise(at.xz * 0.31 + 3.0);
+	// Woods and fields, and the blue of distance.
+	float woods = smoothstep(0.50, 0.60, noise(at.xz * 0.011 + 5.0) * 0.6 + noise(at.xz * 0.033) * 0.3 + noise(at.xz * 0.21) * 0.1);
+	c = mix(c, grass * vec3(0.38, 0.48, 0.42) * (0.75 + 0.5 * noise(at.xz * 0.45)), woods * 0.85);
 	if (water_level > -900.0) {
 		c = mix(beach * 0.7, c, smoothstep(0.5, 2.0, at.y - water_level));
 	}

@@ -6,6 +6,8 @@ shader_type spatial;
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable, hint_default_white;
 instance uniform vec3 state = vec3(0.0);
 
+// 0 on the lowest settings: no relief, no battle damage.
+uniform float detail = 1.0;
 // 1 at night: some of the windows in buildings are lit.
 uniform float night = 0.0;
 
@@ -41,6 +43,17 @@ float groove(float x, float width, float soft) {
 	return (1.0 - smoothstep(width, width + soft, d)) * clamp(width / soft * 2.0, 0.0, 1.0);
 }
 
+// Tilts a surface by a height worked out per pixel, so bricks, ruts and grit catch the light. No extra textures.
+vec3 dented(vec3 n, vec3 sx, vec3 sy, vec2 rise) {
+	vec3 a = cross(sy, n);
+	vec3 b = cross(n, sx);
+	float det = dot(sx, a);
+	vec3 slope = sign(det) * (rise.x * a + rise.y * b);
+	// Never steeper than about 35 degrees, or sharp edges turn into black specks.
+	slope *= min(1.0, 0.7 * abs(det) / max(length(slope), 1e-9));
+	return normalize(abs(det) * n - slope);
+}
+
 void vertex() {
 	at = VERTEX;
 	facing = NORMAL;
@@ -57,6 +70,7 @@ void fragment() {
 	float metal = 0.0;
 	float shine = 0.35;
 	float grain = layers(p * 1.7);
+	float high = 0.0;
 	float px = length(fwidth(at)) * 0.7 + 0.0002;
 
 	if (kind == 1) {
@@ -64,6 +78,24 @@ void fragment() {
 		c *= 0.86 + 0.24 * grain;
 		c *= 1.0 - 0.13 * smoothstep(0.45, 0.8, noise(vec2(p.x * 3.0, p.y * 0.25)));
 		c *= 0.97 + 0.06 * noise(p * 22.0);
+		if (detail > 0.5 && upright) {
+			// Where the plaster has come away the bricks show, with a ragged pale edge. More of it low down and at random.
+			vec2 lump = at.xz * 0.35 + at.y * 0.21;
+			float lost = noise(lump + 31.0) * 0.55 + noise(p * 1.1 + 17.0) * 0.30 + noise(p * 5.3) * 0.15 - 0.03 * (at.y - UV.y);
+			float bare = smoothstep(0.605, 0.625, lost);
+			vec2 b = p / vec2(0.46, 0.15);
+			b.x += 0.5 * mod(floor(b.y), 2.0);
+			float joint = max(groove(b.x, 0.04, px / 0.46), groove(b.y, 0.08, px / 0.15));
+			vec3 clay = mix(vec3(0.33, 0.15, 0.10) * (0.7 + 0.6 * hash(floor(b))), vec3(0.34, 0.31, 0.27), 0.7 * joint);
+			c = mix(c, c * 1.18, smoothstep(0.575, 0.605, lost) * (1.0 - bare));
+			c = mix(c, clay, bare);
+			// Bullet marks.
+			vec2 cell = floor(p * 2.6);
+			vec2 hit = fract(p * 2.6) - 0.25 - 0.5 * vec2(hash(cell), hash(cell + 41.0));
+			float mark = (1.0 - smoothstep(0.05, 0.11, length(hit))) * step(0.86, hash(cell + 7.0)) * step(0.45, noise(lump * 2.0 + 5.0)) * clamp(1.0 - px * 14.0, 0.0, 1.0);
+			c *= 1.0 - 0.62 * mark;
+			high = grain * 0.012 - bare * (0.022 + joint * 0.012) - mark * 0.03;
+		}
 	} else if (kind == 2) {
 		vec2 b = p / vec2(0.62, 0.21);
 		b.x += 0.5 * mod(floor(b.y), 2.0);
@@ -71,15 +103,18 @@ void fragment() {
 		c *= 0.80 + 0.36 * tint;
 		c = mix(c, vec3(0.42, 0.39, 0.35), 0.75 * max(groove(b.x, 0.028, px / 0.62), groove(b.y, 0.07, px / 0.21)));
 		c *= 0.88 + 0.2 * grain;
+		high = tint * 0.008 - 0.016 * max(groove(b.x, 0.028, px / 0.62), groove(b.y, 0.07, px / 0.21));
 	} else if (kind == 3) {
 		c *= 0.84 + 0.26 * grain;
 		c *= 1.0 - 0.30 * max(groove(p.x / 2.0 + 0.5, 0.008, px / 2.0), groove(p.y / 1.5, 0.011, px / 1.5));
 		c *= 1.0 - (upright ? 0.20 : 0.0) * smoothstep(0.5, 0.85, noise(vec2(p.x * 2.2, p.y * 0.18)));
+		high = noise(p * 9.0) * 0.010 + grain * 0.02;
 	} else if (kind == 4) {
 		// Corrugated sheet.
 		float wave = sin(p.x * 34.0);
 		float near = clamp(1.0 - px * 20.0, 0.0, 1.0);
-		c *= 1.0 + 0.20 * wave * near;
+		c *= 1.0 + 0.10 * wave * near;
+		high = wave * 0.014 * near;
 		c = mix(c, vec3(0.26, 0.12, 0.06), 0.55 * smoothstep(0.60, 0.82, layers(p * 0.9 + 3.0)));
 		rough = 0.62;
 		metal = 0.25;
@@ -88,6 +123,7 @@ void fragment() {
 		c *= 0.76 + 0.40 * hash(vec2(floor(b.y), 3.0));
 		c *= 0.88 + 0.22 * noise(vec2(p.x * 1.6, p.y * 26.0));
 		c *= 1.0 - 0.55 * groove(b.y, 0.05, px / 0.19);
+		high = -0.012 * groove(b.y, 0.05, px / 0.19) + 0.006 * noise(vec2(p.x * 1.6, p.y * 26.0));
 	} else if (kind == 6 || kind == 13) {
 		if (kind == 13) {
 			// Disruptive camouflage over the base coat.
@@ -107,6 +143,7 @@ void fragment() {
 		c *= 0.93 + 0.12 * noise(p * vec2(60.0, 60.0));
 	} else if (kind == 8) {
 		c *= 0.72 + 0.48 * layers(p * 2.4);
+		high = layers(p * 2.4) * 0.10;
 		c = mix(c, c * vec3(0.80, 0.98, 0.62), 0.45 * smoothstep(0.55, 0.75, noise(at.xz * 1.6)) * smoothstep(0.3, 0.9, normalize(facing).y));
 	} else if (kind == 9) {
 		if (night > 0.5 && UV.y > 0.5) {
@@ -138,6 +175,7 @@ void fragment() {
 		b.x += 0.5 * mod(floor(b.y), 2.0);
 		c *= 0.76 + 0.40 * hash(floor(b));
 		c *= 1.0 - 0.45 * max(groove(b.y, 0.06, px / 0.30), groove(b.x, 0.035, px / 0.34));
+		high = fract(b.y) * -0.022;
 		rough = 0.8;
 	} else {
 		c *= 0.95 + 0.08 * grain;
@@ -150,6 +188,10 @@ void fragment() {
 		c = mix(vec3(0.018, 0.016, 0.015), vec3(0.11, 0.055, 0.03), smoothstep(0.5, 0.8, grain));
 		rough = 1.0;
 		metal = 0.0;
+	}
+	if (detail > 0.5) {
+		high *= clamp(1.0 - px * 9.0, 0.0, 1.0);
+		NORMAL = dented(NORMAL, dFdx(VERTEX), dFdy(VERTEX), vec2(dFdx(high), dFdy(high)));
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;

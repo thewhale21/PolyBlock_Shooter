@@ -22,6 +22,10 @@ var saved: OptionButton
 var objectives: HSlider
 var pages: Array[Control] = []
 var frame: PanelContainer
+## The style sliders, so that a preset can move them.
+var shares: Array[HSlider] = []
+var presets: OptionButton
+var moving: bool = false
 
 
 func _ready() -> void:
@@ -44,7 +48,7 @@ func _build() -> void:
 	var tabs: HBoxContainer = HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	box.add_child(tabs)
-	var titles: Array = ["Battle", "Forces", "Saved setups", "Settings", "Controls"]
+	var titles: Array = ["Battle", "Forces", "AI", "Saved setups", "Settings", "Controls"]
 	for i in range(titles.size()):
 		tabs.add_child(UiKit.button(titles[i], 15, _show_page.bind(i)))
 	var holder: MarginContainer = MarginContainer.new()
@@ -56,9 +60,10 @@ func _build() -> void:
 		pages.append(page)
 	_battle_page(pages[0])
 	_forces_page(pages[1])
-	_saved_page(pages[2])
-	_options_page(pages[3])
-	_controls_page(pages[4])
+	_ai_page(pages[2])
+	_saved_page(pages[3])
+	_options_page(pages[4])
+	_controls_page(pages[5])
 	_show_page(0)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -111,10 +116,6 @@ func _battle_page(box: Control) -> void:
 	UiKit.slider(box, "Tickets", 50, 1000, 50, config.tickets, _set_tickets)
 	UiKit.slider(box, "Time limit (minutes)", 5, 60, 5, int(config.time_limit / 60.0), _set_time)
 	UiKit.slider(box, "Respawn delay (seconds)", 0, 20, 1, int(config.respawn_delay), _set_respawn)
-	var levels: Array = []
-	for d in BattleConfig.DIFFICULTY:
-		levels.append(d["name"])
-	UiKit.choice(box, "AI skill", levels, config.difficulty, _set_difficulty)
 	UiKit.check(box, "You cannot be hurt", config.invincible, _set_invincible)
 	_set_map(current)
 	_set_mode(picked)
@@ -138,6 +139,24 @@ func _forces_page(box: Control) -> void:
 	for d in DataLoader.collect("weapons.json", "weapons", "id"):
 		if str(d["slot"]) == "primary":
 			UiKit.tick(guns, str(d["name"]), config.allows_weapon(str(d["id"])), _set_ai_weapon.bind(str(d["id"])))
+
+
+func _ai_page(box: Control) -> void:
+	var levels: Array = []
+	for d in BattleConfig.DIFFICULTY:
+		levels.append(d["name"])
+	UiKit.choice(box, "Skill", levels, config.difficulty, _set_difficulty)
+	UiKit.slider(box, "Enemy accuracy, %", 25, 200, 5, int(config.ai_aim[1]), _set_aim.bind(1))
+	UiKit.slider(box, "Friendly accuracy, %", 25, 200, 5, int(config.ai_aim[0]), _set_aim.bind(0))
+	UiKit.choice(box, "Vehicle crews", BattleConfig.CREWS, config.crews, _set_crews)
+	var names: Array = []
+	for t in BattleConfig.TEMPERS:
+		names.append(t["name"])
+	presets = UiKit.choice(box, "How they play", names, config.temper_preset(), _set_temper)
+	shares.clear()
+	for i in range(config.ai_mix.size()):
+		shares.append(UiKit.slider(box, "      " + str(Temper.STYLE_NAMES[i]) + "s", 0, 100, 1, int(config.ai_mix[i]), _set_share.bind(i)))
+	box.add_child(UiKit.label("The numbers are shares: 40 and 20 means twice as many of the first.", 13, MUTED))
 
 
 func _saved_page(box: Control) -> void:
@@ -266,6 +285,32 @@ func _set_difficulty(v: int) -> void:
 	config.difficulty = v
 
 
+func _set_aim(v: int, side: int) -> void:
+	config.ai_aim[side] = v
+
+
+func _set_crews(v: int) -> void:
+	config.crews = v
+
+
+func _set_temper(i: int) -> void:
+	var mix: Array = BattleConfig.TEMPERS[i]["mix"]
+	if mix.is_empty():
+		return
+	config.ai_mix = mix.duplicate()
+	moving = true
+	for k in range(shares.size()):
+		shares[k].value = float(mix[k])
+	moving = false
+
+
+func _set_share(v: int, i: int) -> void:
+	if moving:
+		return
+	config.ai_mix[i] = v
+	presets.select(config.temper_preset())
+
+
 func _set_team(v: int) -> void:
 	config.player_team = v
 
@@ -286,7 +331,7 @@ func _on_save() -> void:
 	if Scenarios.save(name_box.text, config):
 		var kept: String = name_box.text
 		_build()
-		_show_page(2)
+		_show_page(3)
 		status.text = "Saved \"" + kept + "\"."
 	else:
 		status.text = "Give the setup a name first."

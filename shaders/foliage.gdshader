@@ -41,11 +41,17 @@ void fragment() {
 		ROUGHNESS = 0.95;
 	} else {
 		c *= mix(vec3(0.82, 0.88, 0.80), vec3(1.22, 1.10, 0.95), own);
-		c *= 0.72 + 0.50 * noise(vec2(at.x + at.y * 0.7, at.z - at.y * 0.5) * 3.7) ;
+		vec2 q = vec2(at.x + at.y * 0.7, at.z - at.y * 0.5);
+		// Clusters of leaves, light on dark.
+		float leaves = noise(q * 3.7) * 0.5 + noise(q * 9.1 + 4.0) * 0.5;
+		c *= 0.50 + 0.95 * leaves;
+		c = mix(c, c * vec3(1.25, 1.12, 0.70), smoothstep(0.62, 0.85, leaves));
+		// Needles or twigs hanging outwards from the trunk.
+		c *= 0.80 + 0.34 * noise(vec2(atan(at.x, at.z) * 13.0, at.y * 2.0 - length(at.xz) * 1.4));
 		// Darker towards the trunk, where little light gets in.
 		c *= 0.62 + 0.38 * smoothstep(0.2, 1.5, length(at.xz));
 		ROUGHNESS = 0.82;
-		BACKLIGHT = c * 0.40;
+		BACKLIGHT = c * 0.55;
 	}
 	if (snow > 0.0) {
 		float lying = smoothstep(0.25, 0.65, normalize(face_up).y + (noise(at.xz * 5.0) - 0.5) * 0.5);

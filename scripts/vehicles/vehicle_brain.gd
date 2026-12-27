@@ -26,12 +26,15 @@ func drive(v: Vehicle, dt: float) -> void:
 		return
 	v.throttle = 0.0
 	v.steer = 0.0
+	if battle.temper.bail_out(v):
+		return
 	if v.def.move == "static":
 		return
 	if not v.departed:
 		if not ready_to_leave(v):
 			return
 		v.departed = true
+		v.manner = battle.temper.crew_manner(v.driver())
 		v.going_home = false
 		v.next_plan = 0.0
 		release_claims(v)
@@ -84,7 +87,7 @@ func back_at_base(v: Vehicle) -> void:
 
 func _plan(v: Vehicle) -> void:
 	var worn: float = v.health / v.def.health
-	if not v.retreating and worn < 0.35:
+	if not v.retreating and worn < battle.temper.turn_back_at(v):
 		v.retreating = true
 		var refuge: Vector3 = _nearest_refuge(v)
 		_set_goal(v, refuge)
@@ -104,11 +107,29 @@ func _plan(v: Vehicle) -> void:
 		return
 	# Heavier vehicles stop short of the centre; scout cars keep circling.
 	var offset: Vector3 = v.pos - best.pos
-	offset = Vector3(offset.x, 0.0, offset.z).normalized() * best.radius * 0.6
+	offset = Vector3(offset.x, 0.0, offset.z).normalized() * (best.radius * 0.6 if v.manner == 0 else (best.radius + 24.0 if v.manner == 1 and not v.def.transport else best.radius * 0.1))
 	if v.def.id == "car":
 		var angle: float = battle.rng.randf() * TAU
 		offset = Vector3(cos(angle), 0.0, sin(angle)) * best.radius * battle.rng.randf_range(0.9, 1.7)
+	if v.manner == 2 and not v.def.transport and v.def.move == "ground" and battle.rng.randf() < 0.4:
+		# Never mind the objective, there is somebody to run over.
+		var prey: Variant = _nearest_contact(v)
+		if prey != null:
+			_set_goal(v, prey)
+			return
 	_set_goal(v, best.pos + offset)
+
+
+## Where friends last reported the enemy, if that is not far.
+func _nearest_contact(v: Vehicle) -> Variant:
+	var best: Variant = null
+	var best_d: float = 130.0
+	for q in battle.commanders[v.team].squads:
+		var d: float = Squad.flat_distance(q.contact_pos, v.pos)
+		if battle.now - q.contact_time < 10.0 and d < best_d:
+			best_d = d
+			best = q.contact_pos
+	return best
 
 
 ## Scores the objectives for one vehicle. Aircraft crews use the same judgement.
@@ -216,8 +237,8 @@ func _hold_to_fire(v: Vehicle) -> bool:
 	if battle.now < v.hold_until:
 		return v.guns[0].has_target()
 	if v.guns[0].has_target() and battle.now > v.next_hold:
-		v.hold_until = battle.now + 6.0
-		v.next_hold = battle.now + 10.0
+		v.hold_until = battle.now + [6.0, 9.0, 1.5][v.manner]
+		v.next_hold = battle.now + [10.0, 12.0, 9.0][v.manner]
 		return true
 	return false
 
@@ -239,7 +260,9 @@ func _follow(v: Vehicle, dt: float) -> void:
 	if v.def.tracked:
 		v.throttle = 1.0 if bend < 0.35 else (0.35 if bend < 0.9 else 0.0)
 	else:
-		v.throttle = 1.0 if bend < 0.3 else 0.35
+		v.throttle = 1.0 if bend < 0.3 else (0.6 if v.manner == 2 else 0.35)
+	if not v.retreating:
+		v.throttle *= battle.temper.right_foot(v)
 	if last or to.length() < 9.0:
 		v.throttle = minf(v.throttle, 0.55)
 	if _friends_ahead(v):

@@ -25,6 +25,9 @@ var grass_level: int = 0
 var theme: Dictionary = {}
 var flags: Array = []
 var debris: Array = []
+var litter: Array[MultiMeshInstance3D] = []
+## Every piece of it as [multimesh, index, place], to clear away what a bomb digs up.
+var _pieces: Array = []
 
 var _group_meshes: Array = []
 var _group_bodies: Array = []
@@ -58,6 +61,7 @@ func setup(owner_battle: Battle) -> void:
 	_make_maps()
 	_add_terrain()
 	_add_grass()
+	_add_litter()
 	_add_skirt()
 	if map.water > MapData.NO_WATER:
 		_add_water()
@@ -102,19 +106,19 @@ func _add_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	ambient = 1.5 if float(theme["night"]) > 0.5 else 0.85
+	ambient = 1.5 if float(theme["night"]) > 0.5 else 0.72
 	env.ambient_light_energy = ambient
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.05
 	env.tonemap_white = 6.0
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.04
-	env.adjustment_saturation = 1.10
+	env.adjustment_contrast = 1.09
+	env.adjustment_saturation = 1.14
 	env.fog_enabled = true
 	env.fog_light_color = _tone("horizon").darkened(0.06)
-	env.fog_density = float(theme["fog"])
+	env.fog_density = float(theme["fog"]) * 0.8
 	env.fog_sky_affect = 0.0
-	env.fog_sun_scatter = 0.12
+	env.fog_sun_scatter = 0.22
 	env.fog_aerial_perspective = 0.35
 	env.glow_intensity = 0.55
 	env.glow_bloom = 0.04
@@ -127,7 +131,7 @@ func _add_environment() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(float(theme["sun"][0]), float(theme["sun"][1]), 0.0)
 	sun.light_color = _tone("sun_color")
-	sun.light_energy = float(theme["energy"]) * 1.25
+	sun.light_energy = float(theme["energy"]) * 1.33
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_blend_splits = true
 	sun.shadow_blur = 1.2
@@ -144,6 +148,12 @@ func _apply_lighting() -> void:
 	var reach: float = float(level["shadows"])
 	sun.shadow_enabled = reach > 0.0
 	sun.directional_shadow_max_distance = maxf(reach, 10.0)
+	var detail: float = float(level["detail"])
+	MeshKit.material().set_shader_parameter("detail", detail)
+	if _ground_paint != null:
+		_ground_paint.set_shader_parameter("detail", detail)
+	for patch in litter:
+		patch.visible = detail > 0.5
 
 
 ## Called when the settings change during a battle.
@@ -300,6 +310,7 @@ static func scorched(worn: PackedByteArray, n: int, where: Vector3, radius: floa
 
 
 func _on_cratered(where: Vector3, radius: float) -> void:
+	_clear_litter(where, radius)
 	_scorched.append([where, radius])
 	var span: float = float(CHUNK) * MapData.STEP
 	var reach: float = radius * 1.5 + MapData.STEP * 2.0
@@ -326,6 +337,12 @@ func _mend_ground() -> void:
 	var n: int = int(map.size)
 	_ground_map.update(Image.create_from_data(n, n, false, Image.FORMAT_RG8, _worn))
 	_height_map.update(Image.create_from_data(map.res, map.res, false, Image.FORMAT_RF, map.heights.to_byte_array()))
+
+
+func _clear_litter(where: Vector3, radius: float) -> void:
+	for piece in _pieces:
+		if Squad.flat_distance(piece[2], where) < radius * 1.6:
+			piece[0].set_instance_transform(piece[1], Transform3D(Basis.IDENTITY.scaled(Vector3(0.001, 0.001, 0.001)), Vector3(0.0, -50.0, 0.0)))
 
 
 func _on_box_added(id: int) -> void:
@@ -374,6 +391,92 @@ func _add_grass() -> void:
 	instance.custom_aabb = AABB(Vector3(-2000.0, -200.0, -2000.0), Vector3(4000.0, 500.0, 4000.0))
 	grass = instance
 	add_child(instance)
+
+
+## Scrub and stones in the grass, and rubble round the houses. Only to look at: nothing here stops a bullet or a boot,
+## and none of it is tall enough to hide behind. Kept in tiles, which vanish with distance.
+func _add_litter() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 4711
+	var spots: Array = litter_spots(map, theme, rng)
+	var leaves: ShaderMaterial = Grain.material("foliage")
+	leaves.set_shader_parameter("snow", 1.0 if str(theme["tree"]) == "snow" else 0.0)
+	for kind in range(4):
+		var kit: MeshKit = MeshKit.new()
+		if kind == 0:
+			Scenery.bush(kit)
+		elif kind == 1:
+			Scenery.stones(kit)
+		else:
+			Scenery.litter(kit, float(kind) * 1.3)
+		var mesh: ArrayMesh = kit.build()
+		var tiles: Dictionary = {}
+		for at in spots[kind]:
+			var key: Vector2i = Vector2i(int(floorf(at.origin.x / 60.0)), int(floorf(at.origin.z / 60.0)))
+			if not tiles.has(key):
+				tiles[key] = []
+			tiles[key].append(at)
+		for key in tiles:
+			var middle: Vector3 = map.ground((float(key.x) + 0.5) * 60.0, (float(key.y) + 0.5) * 60.0)
+			var mm: MultiMesh = MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = mesh
+			mm.instance_count = tiles[key].size()
+			for i in range(tiles[key].size()):
+				var one: Transform3D = tiles[key][i]
+				mm.set_instance_transform(i, Transform3D(one.basis, one.origin - middle))
+				_pieces.append([mm, i, one.origin])
+			var instance: MultiMeshInstance3D = MultiMeshInstance3D.new()
+			instance.multimesh = mm
+			instance.position = middle
+			if kind == 0:
+				instance.material_override = leaves
+			else:
+				instance.material_override = MeshKit.material()
+			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			instance.visibility_range_end = 105.0
+			instance.visible = float(Settings.level()["detail"]) > 0.5
+			litter.append(instance)
+			add_child(instance)
+
+
+## Where it all goes: four lists of transforms, for bushes, stones and two kinds of rubble.
+static func litter_spots(from_map: MapData, dress: Dictionary, rng: RandomNumberGenerator) -> Array:
+	var out: Array = [[], [], [], []]
+	var kind_of_tree: String = str(dress["tree"])
+	var green: bool = kind_of_tree != "cactus" and kind_of_tree != "bare" and kind_of_tree != "palm"
+	for tree in from_map.trees:
+		if not green or rng.randf() > 0.45:
+			continue
+		var angle: float = rng.randf() * TAU
+		var far: float = rng.randf_range(1.2, 4.0)
+		_scatter(out[0], from_map, tree["pos"].x + cos(angle) * far, tree["pos"].z + sin(angle) * far, rng, 0.7, 1.35)
+	var reach: float = from_map.half - 8.0
+	for i in range(int(from_map.size * from_map.size / 1500.0)):
+		var x: float = rng.randf_range(-reach, reach)
+		var z: float = rng.randf_range(-reach, reach)
+		_scatter(out[0 if green and rng.randf() < 0.55 else 1], from_map, x, z, rng, 0.6, 1.3)
+	for g in from_map.groups:
+		if g["walls"] == 0:
+			continue
+		var c: Vector3 = g["center"]
+		var e: Vector3 = g["extent"]
+		for i in range(5):
+			# Along one of the four sides, close in.
+			var along: float = rng.randf_range(-1.0, 1.0)
+			var off: float = rng.randf_range(0.9, 2.6)
+			var side: int = rng.randi_range(0, 3)
+			var x: float = c.x + (along * e.x if side < 2 else (e.x + off) * (1.0 if side == 2 else -1.0))
+			var z: float = c.z + (along * e.z if side >= 2 else (e.z + off) * (1.0 if side == 0 else -1.0))
+			_scatter(out[2 + i % 2], from_map, x, z, rng, 0.7, 1.4)
+	return out
+
+
+static func _scatter(list: Array, from_map: MapData, x: float, z: float, rng: RandomNumberGenerator, small: float, big: float) -> void:
+	if from_map.nav.is_blocked(x, z) or from_map.is_water(x, z) or from_map.height_at(x, z) < from_map.water + 0.6 or from_map.height_at(x, z) > from_map.terrain_at(x, z) + 0.05 or from_map.road_distance(x, z) < 4.5:
+		return
+	var s: float = rng.randf_range(small, big)
+	list.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), from_map.ground(x, z) - Vector3(0.0, 0.03, 0.0)))
 
 
 ## Continues the edge of the terrain outwards, so pilots do not see the end of the world.

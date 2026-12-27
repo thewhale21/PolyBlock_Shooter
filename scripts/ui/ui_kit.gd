@@ -90,7 +90,7 @@ static func _on_slider(value: float, number: Label, setter: Callable) -> void:
 	setter.call(int(value))
 
 
-static func choice(box: Control, title: String, options: Array, selected: int, setter: Callable) -> void:
+static func choice(box: Control, title: String, options: Array, selected: int, setter: Callable) -> OptionButton:
 	var line: HBoxContainer = row(box, title)
 	var menu: OptionButton = OptionButton.new()
 	for text in options:
@@ -100,3 +100,4 @@ static func choice(box: Control, title: String, options: Array, selected: int, s
 	menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.item_selected.connect(setter)
 	line.add_child(menu)
+	return menu

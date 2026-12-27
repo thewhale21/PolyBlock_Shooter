@@ -21,6 +21,7 @@ To edit, open `project.godot` in Godot.
 - **Map editor:** lay out your own battlefield from the main menu, then save and play it
 - **Vehicles:** scout car, truck, carrier, tank, flak gun, gunship, transport helicopter, fighter, strike plane, landing boat, patrol boat
 - **Soldiers with their own ideas:** most play the objective, but some hunt for kills, sneak round the back, sit on a hill with a rifle, charge straight in or hang back. The death camera tells you which kind got you
+- **The AI page** of the setup screen: skill, how accurately each side shoots, how vehicle crews drive, and the mix of play styles
 - **Your squad:** six soldiers who follow you, ride with you and take orders
 - **Conditions:** day, dusk or night, with clear sky, overcast, fog, rain, storm or snow. The AI sees less in the dark and in bad weather
 - **Destruction:** walls, crates, sandbags and trees break, and buildings collapse when enough walls are gone. Shells punch holes in walls, bombs leave craters, and six bridges, at Frost Pass and Larkspur Delta, can be brought down

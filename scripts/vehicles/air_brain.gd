@@ -33,6 +33,7 @@ func fly(v: Vehicle, dt: float) -> void:
 		if not ground_brain.ready_to_leave(v):
 			return
 		v.departed = true
+		v.manner = battle.temper.crew_manner(v.driver())
 		v.going_home = false
 		v.next_plan = 0.0
 		ground_brain.release_claims(v)
@@ -97,7 +98,7 @@ func _hug(v: Vehicle, offset: Vector3, wanted: Vector3, altitude: float, look: V
 
 
 func _transport(v: Vehicle) -> void:
-	if v.health < v.def.health * 0.4:
+	if v.health < v.def.health * (battle.temper.turn_back_at(v) + 0.05):
 		v.going_home = true
 	if v.going_home:
 		var left: float = _travel(v, v.home, CRUISE if Squad.flat_distance(v.pos, v.home) > 7.0 else 0.0, v.home - v.pos)
@@ -139,7 +140,7 @@ func _landing_spot(p: CapturePoint) -> Vector3:
 
 
 func _gunship(v: Vehicle, dt: float) -> void:
-	if not v.retreating and v.health < v.def.health * 0.35:
+	if not v.retreating and v.health < v.def.health * battle.temper.turn_back_at(v):
 		v.retreating = true
 	if v.retreating:
 		var left: float = _travel(v, v.home, CRUISE if Squad.flat_distance(v.pos, v.home) > 7.0 else 0.0, v.home - v.pos)
@@ -157,7 +158,7 @@ func _gunship(v: Vehicle, dt: float) -> void:
 		return
 	# Circle just outside the objective, nose towards whatever the guns are tracking.
 	v.orbit += dt * 0.22
-	var ring: Vector3 = v.point.pos + Vector3(cos(v.orbit), 0.0, sin(v.orbit)) * 62.0
+	var ring: Vector3 = v.point.pos + Vector3(cos(v.orbit), 0.0, sin(v.orbit)) * [62.0, 84.0, 42.0][v.manner]
 	var look: Vector3 = v.point.pos - v.pos
 	for g in v.guns:
 		if g.has_target():
@@ -240,7 +241,7 @@ func _skim(v: Vehicle, at: Vector3, offset: Vector3, flat: float) -> void:
 
 
 func _due_home(v: Vehicle) -> bool:
-	return v.health < v.def.health * 0.45 or battle.now - v.took_off_at > SORTIE
+	return v.health < v.def.health * (battle.temper.turn_back_at(v) + 0.1) or battle.now - v.took_off_at > SORTIE
 
 
 ## Heading of the landing run: outwards, towards the parking spot, over the strip kept clear for taking off.
@@ -324,7 +325,7 @@ func _taxi(v: Vehicle, short: float) -> void:
 func _break_off(v: Vehicle, seconds: float) -> void:
 	v.breaking = true
 	v.break_until = battle.now + seconds
-	v.low_run = battle.rng.randf() < 0.55
+	v.low_run = battle.rng.randf() < [0.55, 0.3, 0.85][v.manner]
 	var swing: float = battle.rng.randf_range(-1.2, 1.2)
 	v.goal = v.pos + v.forward().rotated(Vector3.UP, swing) * 260.0
 

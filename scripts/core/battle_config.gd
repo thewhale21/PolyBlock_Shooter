@@ -15,12 +15,28 @@ const WEATHERS: Array = [
 	{"name": "Rain", "sight": 0.82}, {"name": "Storm", "sight": 0.7}, {"name": "Snow", "sight": 0.75},
 ]
 
+## Ready-made characters for the AI, as shares of each style in the order of Temper.Style.
+const TEMPERS: Array = [
+	{"name": "Mixed, like real players", "mix": [40, 19, 10, 9, 13, 9]},
+	{"name": "Objective first", "mix": [80, 0, 8, 2, 8, 2]},
+	{"name": "Kill hunters", "mix": [15, 55, 10, 8, 12, 0]},
+	{"name": "Patient and sneaky", "mix": [20, 5, 28, 25, 0, 22]},
+	{"name": "All-out assault", "mix": [25, 15, 5, 0, 55, 0]},
+	{"name": "My own mix", "mix": []},
+]
+const CREWS: Array = ["Mixed", "By the book", "Careful", "Reckless"]
+
 var mode: String = "conquest"
 var map_path: String = "res://data/maps/harrow_valley.json"
 ## Soldiers on each side; the two can differ.
 var soldiers: Array = [48, 48]
 var squad_size: int = 6
 var difficulty: int = 1
+## Accuracy of AI on the player's side and against it, as a percentage of what the skill level gives.
+var ai_aim: Array = [100, 100]
+## Shares of each style of play, see TEMPERS, and how vehicle crews behave, as an index into CREWS.
+var ai_mix: Array = [40, 19, 10, 9, 13, 9]
+var crews: int = 0
 var tickets: int = 400
 var time_limit: float = 1200.0
 var respawn_delay: float = 8.0
@@ -56,6 +72,14 @@ func level() -> Dictionary:
 	return DIFFICULTY[difficulty]
 
 
+## The preset that matches the current mix, or the last entry when it is the player's own.
+func temper_preset() -> int:
+	for i in range(TEMPERS.size() - 1):
+		if TEMPERS[i]["mix"] == ai_mix:
+			return i
+	return TEMPERS.size() - 1
+
+
 ## How far the AI can see compared with a clear day.
 func sight() -> float:
 	return float(HOURS[hour]["sight"]) * float(WEATHERS[weather]["sight"])
@@ -78,6 +102,7 @@ func to_dict() -> Dictionary:
 		"mode": mode, "map": map_path, "soldiers": soldiers, "difficulty": difficulty, "tickets": tickets,
 		"time_limit": time_limit, "respawn_delay": respawn_delay, "objectives": objectives, "factions": factions,
 		"vehicles": vehicles, "ai_weapons": ai_weapons, "player_team": player_team, "hour": hour, "weather": weather, "invincible": invincible,
+		"ai_aim": ai_aim, "ai_mix": ai_mix, "crews": crews,
 	}
 
 
@@ -90,6 +115,15 @@ static func from_dict(d: Dictionary) -> BattleConfig:
 	if sides is Array and sides.size() == 2:
 		c.soldiers = [clampi(int(sides[0]), 1, 200), clampi(int(sides[1]), 1, 200)]
 	c.difficulty = clampi(int(d.get("difficulty", c.difficulty)), 0, DIFFICULTY.size() - 1)
+	var aims: Variant = d.get("ai_aim", c.ai_aim)
+	if aims is Array and aims.size() == 2:
+		c.ai_aim = [clampi(int(aims[0]), 25, 200), clampi(int(aims[1]), 25, 200)]
+	var shares: Variant = d.get("ai_mix", c.ai_mix)
+	if shares is Array and shares.size() == c.ai_mix.size():
+		c.ai_mix = []
+		for share in shares:
+			c.ai_mix.append(clampi(int(share), 0, 100))
+	c.crews = clampi(int(d.get("crews", 0)), 0, CREWS.size() - 1)
 	c.tickets = clampi(int(d.get("tickets", c.tickets)), 10, 9999)
 	c.time_limit = clampf(float(d.get("time_limit", c.time_limit)), 60.0, 36000.0)
 	c.respawn_delay = clampf(float(d.get("respawn_delay", c.respawn_delay)), 0.0, 60.0)

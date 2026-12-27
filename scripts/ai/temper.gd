@@ -6,9 +6,7 @@ extends RefCounted
 
 enum Style { TEAM, HUNTER, FLANKER, CAMPER, RUSHER, CAREFUL }
 
-const STYLE_NAMES: Array = ["Team player", "Hunter", "Flanker", "Marksman", "Rusher", "Careful"]
-## Share of each style, in the order above. Most people play the objective, or battles would never be won.
-const SHARES: Array = [0.40, 0.19, 0.10, 0.09, 0.13, 0.09]
+const STYLE_NAMES: Array = ["Team player", "Hunter", "Flanker", "Marksman", "Rusher", "Cautious soldier"]
 ## A soldier nobody has shot at for this long is caught cold, and the first rounds are a warning.
 const FORGET: float = 6.0
 const WARNING: float = 2.6
@@ -16,6 +14,8 @@ const WARNING: float = 2.6
 var battle: Battle
 ## Trips made on somebody's own initiative, for the self-test.
 var errands: int = 0
+## Crews that got out of a wreck in time.
+var bailed: int = 0
 var _next_look: float = 0.0
 
 
@@ -34,14 +34,19 @@ func assign(s: Soldier) -> void:
 
 
 func pick_style(s: Soldier) -> void:
-	var roll: float = battle.rng.randf()
+	var shares: Array = battle.config.ai_mix
+	var total: float = 0.0
+	for share in shares:
+		total += float(share)
+	var roll: float = battle.rng.randf() * total
 	s.style = Style.TEAM
-	for i in range(SHARES.size()):
-		roll -= float(SHARES[i])
-		if roll < 0.0:
-			s.style = i
-			break
-	if s.role_weapon == "sniper" and s.style != Style.TEAM:
+	if total > 0.0:
+		for i in range(shares.size()):
+			roll -= float(shares[i])
+			if roll < 0.0:
+				s.style = i
+				break
+	if s.role_weapon == "sniper" and s.style != Style.TEAM and float(shares[Style.CAMPER]) > 0.0:
 		s.style = Style.CAMPER
 	elif s.role == "Medic" and s.style != Style.CAREFUL or s.squad != null and s.squad.leader != null:
 		# Medics stay with their friends, and the player's own squad does as it is told.
@@ -227,6 +232,44 @@ func glance(s: Soldier) -> float:
 	return 0.0
 
 
+# --- Behind the wheel ---------------------------------------------------------------------
+
+## A crew takes after its driver: 0 by the book, 1 careful, 2 reckless.
+func crew_manner(driver: Soldier) -> int:
+	if battle.config.crews > 0:
+		return battle.config.crews - 1
+	var roll: float = battle.rng.randf()
+	if driver.style == Style.RUSHER or driver.style == Style.HUNTER:
+		return 2 if roll < 0.65 else 0
+	if driver.style == Style.CAREFUL or driver.style == Style.CAMPER:
+		return 1 if roll < 0.75 else 0
+	return 1 if roll < 0.18 else (2 if roll > 0.85 else 0)
+
+
+## The share of its health at which a crew turns for home.
+func turn_back_at(v: Vehicle) -> float:
+	return [0.35, 0.58, 0.14][v.manner]
+
+
+## Handy for the driver: 1 at full throttle.
+func right_foot(v: Vehicle) -> float:
+	return [0.92, 0.74, 1.0][v.manner]
+
+
+## Nobody sensible stays in a burning tank. The whole crew gets out, once it has nearly stopped and somebody is still shooting.
+func bail_out(v: Vehicle) -> bool:
+	if v.manner == 2 or v.health > v.def.health * 0.13 or battle.now - v.last_hit_at > 2.5 or absf(v.speed) > 5.0 or v.def.move != "ground":
+		return false
+	for s in v.crew:
+		if s != null and s.is_player:
+			return false
+	for i in range(v.crew.size() - 1, -1, -1):
+		if v.crew[i] != null:
+			battle.vehicles.leave(v.crew[i])
+	bailed += 1
+	return true
+
+
 # --- Shooting ----------------------------------------------------------------------------
 
 ## Seconds between an enemy coming into view and the first shot. Far, still and low targets take longer to make out.
@@ -273,11 +316,16 @@ func warning(e: Soldier, gap: float) -> float:
 	return 1.0 + far * fresh * (2.2 if e.is_player else 0.9)
 
 
+## The accuracy chosen on the setup screen for this side, as a multiplier for the error.
+func dial(s: Soldier) -> float:
+	return 100.0 / maxf(float(battle.config.ai_aim[0 if s.team == battle.config.player_team else 1]), 10.0)
+
+
 ## Total spread for one round, and the aim point's drift. A whole burst goes off to the same side, then the next one is
 ## corrected towards the target, so near misses walk in rather than every round being a coin toss.
 func aim_error(s: Soldier, gap: float, on_target: float) -> float:
 	var level: Dictionary = battle.config.level()
-	var error: float = float(level["aim_error"]) * s.aim_skill * (1.0 + 1.5 * exp(-on_target * 0.6) + s.suppression * 1.5 / s.nerve)
+	var error: float = float(level["aim_error"]) * s.aim_skill * dial(s) * (1.0 + 1.5 * exp(-on_target * 0.6) + s.suppression * 1.5 / s.nerve)
 	var def: WeaponDef = s.weapon().def
 	error *= distance_factor(gap, reach_of(def)) * handling(def)
 	if s.moving():
@@ -316,7 +364,7 @@ func gunner_error(v: Vehicle, s: Soldier, e: Soldier, gap: float, on_target: flo
 	var steady: float = 0.42 + minf(absf(v.speed), 20.0) * 0.035
 	if v.airborne():
 		steady += 0.25
-	return float(level["aim_error"]) * s.aim_skill * steady * (1.0 + 1.4 * exp(-on_target * 0.6)) * distance_factor(gap) * warning(e, gap)
+	return float(level["aim_error"]) * s.aim_skill * dial(s) * steady * (1.0 + 1.4 * exp(-on_target * 0.6)) * distance_factor(gap) * warning(e, gap)
 
 
 ## The furthest a vehicle's crew can pick out somebody on foot.

@@ -323,24 +323,62 @@ static func _bough(kit: MeshKit, y: float, radius: float, tall: float, turn: flo
 		kit.smooth_triangle(p, under, q, -np * 0.3 + Vector3.DOWN * 0.7, Vector3.DOWN, -nq * 0.3 + Vector3.DOWN * 0.7, color.darkened(0.45))
 
 
+## Knee-high scrub: a few low clumps leaning together.
+static func bush(kit: MeshKit) -> void:
+	var green: Color = Color(0.27, 0.36, 0.17)
+	_clump(kit, Vector3(0.0, 0.22, 0.0), Vector3(0.52, 0.34, 0.48), 3.0, green)
+	_clump(kit, Vector3(0.48, 0.15, 0.18), Vector3(0.38, 0.24, 0.36), 5.0, green.lightened(0.05))
+	_clump(kit, Vector3(-0.30, 0.13, 0.38), Vector3(0.34, 0.22, 0.36), 8.0, green.darkened(0.06))
+
+
+## What lies about round a shelled house: broken brick, lumps of plaster, a splintered board or two.
+static func litter(kit: MeshKit, seed_value: float) -> void:
+	kit.tag = 0.0
+	for i in range(6):
+		var a: float = seed_value + float(i) * 2.4
+		var out: float = 0.25 + 0.95 * absf(sin(float(i) * 1.7 + seed_value))
+		var at: Vector3 = Vector3(cos(a) * out, 0.04, sin(a) * out)
+		var big: float = 0.10 + 0.13 * absf(sin(float(i) * 3.3 + seed_value * 2.0))
+		if i % 3 == 0:
+			kit.mat = MeshKit.Mat.BRICK
+			kit.rock(at, Vector3(big * 1.5, big, big), a, Color(0.50, 0.29, 0.22))
+		else:
+			kit.mat = MeshKit.Mat.CONCRETE
+			kit.rock(at, Vector3(big * 1.7, big * 0.9, big * 1.4), a, Color(0.62, 0.58, 0.50).darkened(0.08 * float(i % 4)))
+	kit.mat = MeshKit.Mat.PLANKS
+	kit.tube(Vector3(-0.7, 0.05, 0.3), Vector3(0.5, 0.13, 0.55), 0.045, 0.035, 4, Color(0.40, 0.29, 0.18))
+
+
+## A few weathered stones half sunk in the grass.
+static func stones(kit: MeshKit) -> void:
+	kit.tag = 0.0
+	kit.mat = MeshKit.Mat.ROCK
+	kit.rock(Vector3(0.0, 0.08, 0.0), Vector3(0.62, 0.42, 0.50), 1.0, Color(0.47, 0.46, 0.43))
+	kit.rock(Vector3(0.55, 0.03, 0.22), Vector3(0.30, 0.22, 0.34), 4.0, Color(0.43, 0.42, 0.39))
+	kit.rock(Vector3(-0.35, 0.02, 0.45), Vector3(0.22, 0.16, 0.20), 7.0, Color(0.50, 0.48, 0.44))
+
+
 static func _oak(kit: MeshKit, bark: Color) -> void:
 	kit.loft([[Vector3(0, -0.4, 0), 0.36, 0.36], [Vector3(0, 0.6, 0), 0.23, 0.23], [Vector3(0.05, 2.6, 0), 0.17, 0.17], [Vector3(0.1, 4.2, 0), 0.08, 0.08]], 8, bark)
 	for i in range(4):
 		var a: float = float(i) * 1.7 + 0.4
 		kit.tube(Vector3(0.05, 2.3 + 0.25 * float(i), 0), Vector3(cos(a) * 1.3, 3.7 + 0.25 * float(i), sin(a) * 1.3), 0.09, 0.04, 5, bark)
 	var green: Color = Color(0.29, 0.40, 0.17)
-	_clump(kit, Vector3(0.1, 5.2, 0.0), Vector3(1.75, 1.45, 1.75), 1.0, green.lightened(0.05))
-	for i in range(5):
-		var a: float = float(i) / 5.0 * TAU + 0.3
-		var r: float = 1.45 + 0.2 * sin(float(i) * 3.0)
-		_clump(kit, Vector3(cos(a) * r, 4.0 + 0.45 * sin(float(i) * 2.1), sin(a) * r), Vector3(1.25, 1.0, 1.25), float(i) + 2.0, green)
+	_clump(kit, Vector3(0.1, 5.0, 0.0), Vector3(1.55, 1.25, 1.55), 1.0, green)
+	_clump(kit, Vector3(-0.35, 6.05, 0.25), Vector3(0.95, 0.80, 0.95), 7.0, green.lightened(0.07))
+	for i in range(7):
+		var a: float = float(i) / 7.0 * TAU + 0.3
+		var r: float = 1.45 + 0.35 * sin(float(i) * 3.0)
+		var wide: float = 0.95 + 0.25 * sin(float(i) * 5.0 + 1.0)
+		_clump(kit, Vector3(cos(a) * r, 4.1 + 0.75 * sin(float(i) * 2.1), sin(a) * r), Vector3(wide, wide * 0.78, wide), float(i) + 2.0, green.lightened(0.04 * float(i % 3)))
 
 
 ## A lumpy ball of leaves with soft shading across the whole clump.
 static func _clump(kit: MeshKit, center: Vector3, size: Vector3, seed_value: float, color: Color) -> void:
 	_leaf(kit, 0.8)
-	var rows: int = 5
-	var sides: int = 9
+	var rows: int = 4
+	var sides: int = 6
+	_sprigs(kit, center, size, seed_value, color)
 	var points: Array = []
 	for i in range(rows + 1):
 		var loop: Array = []
@@ -360,6 +398,23 @@ static func _clump(kit: MeshKit, center: Vector3, size: Vector3, seed_value: flo
 				var r: Vector3 = quad_points[t + 2]
 				var tone: Color = color.darkened(clampf(-p.y / size.y * 0.35 + 0.10, 0.0, 0.45))
 				kit.smooth_triangle(center + p, center + q, center + r, p.normalized(), q.normalized(), r.normalized(), tone)
+
+
+## Single leaves of foliage standing out all over a clump, so its outline is ragged and not a smooth ball.
+static func _sprigs(kit: MeshKit, center: Vector3, size: Vector3, seed_value: float, color: Color) -> void:
+	var count: int = 30
+	for i in range(count):
+		# Evenly spread over a ball, in a spiral.
+		var y: float = 1.0 - 2.0 * (float(i) + 0.5) / float(count)
+		var a: float = float(i) * 2.39996 + seed_value
+		var ring: float = sqrt(1.0 - y * y)
+		var out: Vector3 = Vector3(cos(a) * ring, y, sin(a) * ring)
+		var side: Vector3 = Vector3(-sin(a), 0.35 * sin(float(i) * 1.9), cos(a)).normalized()
+		var at: Vector3 = center + out * size * 0.86
+		var long: float = (0.34 + 0.16 * sin(float(i) * 4.7 + seed_value)) * 1.15 * minf(1.0, size.x)
+		var tip: Vector3 = at + (out + side * 0.45 * sin(float(i) * 2.3) + Vector3(0.0, -0.15, 0.0)) * long * 1.05
+		var tone: Color = color.darkened(clampf(-y * 0.35 + 0.05, 0.0, 0.42)).lightened(0.05 + 0.05 * sin(float(i) * 3.1))
+		kit.smooth_triangle(at - side * long * 0.55, at + side * long * 0.55, tip, out, out, out, tone)
 
 
 static func _palm(kit: MeshKit, bark: Color) -> void:

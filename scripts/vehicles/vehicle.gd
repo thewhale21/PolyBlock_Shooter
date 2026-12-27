@@ -66,6 +66,9 @@ var point: CapturePoint = null
 var goal: Vector3 = Vector3.ZERO
 var going_home: bool = false
 var retreating: bool = false
+## 0 by the book, 1 careful, 2 reckless; taken from the driver on setting off.
+var manner: int = 0
+var last_hit_at: float = -100.0
 var next_plan: float = 0.0
 var hold_until: float = 0.0
 var next_hold: float = 0.0

@@ -5,10 +5,10 @@ extends RefCounted
 
 const PATH: String = "user://settings.json"
 const QUALITY: Array = [
-	{"name": "Lowest", "scale": 0.5, "shadows": 0.0, "msaa": 0, "ragdolls": 0, "debris": 4, "grass": 0, "glow": false, "ssao": false, "near": 12.0, "lights": 0, "effects": 0.25},
-	{"name": "Low", "scale": 0.65, "shadows": 0.0, "msaa": 0, "ragdolls": 2, "debris": 10, "grass": 0, "glow": false, "ssao": false, "near": 22.0, "lights": 0, "effects": 0.4},
-	{"name": "Medium", "scale": 0.85, "shadows": 65.0, "msaa": 0, "ragdolls": 8, "debris": 36, "grass": 4500, "glow": true, "ssao": false, "near": 45.0, "lights": 2, "effects": 0.75},
-	{"name": "High", "scale": 1.0, "shadows": 140.0, "msaa": 1, "ragdolls": 18, "debris": 90, "grass": 14000, "glow": true, "ssao": true, "near": 75.0, "lights": 4, "effects": 1.0},
+	{"name": "Lowest", "detail": 0.0, "scale": 0.5, "shadows": 0.0, "msaa": 0, "ragdolls": 0, "debris": 4, "grass": 0, "glow": false, "ssao": false, "near": 12.0, "lights": 0, "effects": 0.25},
+	{"name": "Low", "detail": 0.0, "scale": 0.65, "shadows": 0.0, "msaa": 0, "ragdolls": 2, "debris": 10, "grass": 0, "glow": false, "ssao": false, "near": 22.0, "lights": 0, "effects": 0.4},
+	{"name": "Medium", "detail": 1.0, "scale": 0.85, "shadows": 65.0, "msaa": 0, "ragdolls": 8, "debris": 36, "grass": 6000, "glow": true, "ssao": false, "near": 45.0, "lights": 2, "effects": 0.75},
+	{"name": "High", "detail": 1.0, "scale": 1.0, "shadows": 140.0, "msaa": 1, "ragdolls": 18, "debris": 90, "grass": 14000, "glow": true, "ssao": true, "near": 75.0, "lights": 4, "effects": 1.0},
 ]
 ## Sound groups, in the order the menu lists them. "Master" is Godot's own top-level bus.
 const BUSES: Array = ["Master", "Weapons", "Engines", "Ambience", "Interface"]

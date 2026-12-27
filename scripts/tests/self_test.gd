@@ -220,7 +220,7 @@ func _report_battle() -> void:
 			broken += 1
 	lines.append("      %d of %d wall and prop pieces broken, %d craters, %d wall holes, %d revived" % [broken, battle.map.boxes.size(), craters, int(float(holes) / 3.0), revived])
 	_check(title + ", minds of their own", battle.temper.errands > 5, "%d went off on their own account" % battle.temper.errands)
-	lines.append("      %d times prone, %d walls hopped, %d smoke grenades, %d buildings stormed" % [battle.fieldcraft.drops, battle.fieldcraft.hops, battle.fieldcraft.smokes, battle.rooms.breaches])
+	lines.append("      %d times prone, %d walls hopped, %d smoke grenades, %d buildings stormed, %d crews bailed out" % [battle.fieldcraft.drops, battle.fieldcraft.hops, battle.fieldcraft.smokes, battle.rooms.breaches, battle.temper.bailed])
 
 
 ## Puts a rifleman and a target at two distances and counts how many rounds land. Close should be dangerous, far should not.
@@ -338,7 +338,11 @@ func _begin_tour(sea: bool) -> void:
 		weather.setup(battle, map_view, player.sound)
 		player.gear = "medic"
 		hud.show_map = true
-		_check("Menu", menu.maps.size() >= 5 and menu.pages.size() == 5, "%d maps, %d pages" % [menu.maps.size(), menu.pages.size()])
+		menu._set_temper(2)
+		var hunters: bool = menu.config.ai_mix[1] == 55 and int(menu.shares[1].value) == 55
+		menu._set_aim(50, 1)
+		_check("AI settings", hunters and BattleConfig.from_dict(menu.config.to_dict()).ai_aim[1] == 50, "presets move the sliders and are saved")
+		_check("Menu", menu.maps.size() >= 5 and menu.pages.size() == 6, "%d maps, %d pages" % [menu.maps.size(), menu.pages.size()])
 		menu.queue_free()
 		_check_screens()
 		var message: MessageScreen = MessageScreen.new()
