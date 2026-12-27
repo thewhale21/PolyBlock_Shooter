@@ -11,6 +11,8 @@ const SENSITIVITY: float = 0.0022
 ## How far the wheel pointer travels, and how far out it must be to choose something.
 const WHEEL: float = 150.0
 const WHEEL_DEAD: float = 42.0
+## A grenade goes off this long after the pin is out.
+const FUSE: float = 3.2
 const WHEEL_HOLD: float = 0.2
 const CRAWL: float = 1.2
 const SLIDE_SPEED: float = 9.6
@@ -69,12 +71,17 @@ var lamp_on: bool = false
 var reload_stage: int = 0
 var foot: int = 0
 var grenade_wait: float = 0.0
-## What is in the hands instead of a weapon: "", "grenade" or "gear". A click uses it.
+## What is in the hands instead of a weapon: "", "grenade" or "gear". Gear is used as soon as it is out, a grenade when
+## its key is let go.
 var held: String = ""
+## Seconds the fuse of the grenade in the hand has been burning.
+var cooked: float = 0.0
 ## Counts down after a throw, then the weapon comes back up.
 var empty_hands: float = 0.0
 ## The click that threw something must not also fire the weapon that follows it.
 var trigger_held: bool = false
+## Whether the player was asking to sprint a moment ago.
+var wished_run: bool = false
 var prev_position: Vector3 = Vector3.ZERO
 
 ## Vehicle the player could enter right now, for the HUD prompt.
@@ -168,6 +175,9 @@ func _stand_at(where: Vector3) -> void:
 	visible = true
 	camera.current = true
 	_show_gun()
+	# The click that chose where to deploy is not a shot.
+	trigger_held = true
+	wished_run = false
 
 
 func _take_kit() -> void:
@@ -193,8 +203,13 @@ func _gear_count() -> int:
 	return 1 if soldier.gear == "beacon" else 3
 
 
-## A medic has brought the player round where they fell, with the weapons they had.
+## A medic has brought the player round where they fell, with the weapons they had, loaded and ready.
 func revive(where: Vector3) -> void:
+	for w in soldier.weapons:
+		var need: int = mini(w.def.mag - w.ammo, w.reserve)
+		w.ammo += need
+		w.reserve -= need
+		w.reload_left = 0.0
 	battle.soldiers.spawn(soldier, where)
 	soldier.health = 55.0
 	soldier.mending = 25.0
@@ -283,10 +298,9 @@ func _cycle(way: int) -> void:
 		_switch(posmod(soldier.weapon_index + way, soldier.weapons.size()))
 
 
-## Swaps the weapon for a grenade or the class's gear. The same key again puts it back.
+## Swaps the weapon for a grenade or the class's gear.
 func _take_out(what: String) -> void:
-	if held == what:
-		_put_away()
+	if held != "":
 		return
 	if soldier.vehicle != null or battle.rules.over or empty_hands > 0.0:
 		return
@@ -296,7 +310,8 @@ func _take_out(what: String) -> void:
 		return
 	soldier.weapon().reload_left = 0.0
 	held = what
-	grenade_wait = maxf(grenade_wait, 0.25)
+	cooked = 0.0
+	grenade_wait = maxf(grenade_wait, 0.22)
 	arms.hold(soldier.gear if what == "gear" else ("smoke" if smoke_grenades else "frag"))
 	sound.play_ui("switch", 1.15, -8.0)
 
@@ -304,19 +319,46 @@ func _take_out(what: String) -> void:
 func _put_away() -> void:
 	if held == "":
 		return
+	if held == "grenade" and empty_hands <= 0.0 and cooked > 0.0 and not smoke_grenades:
+		# The fuse is burning, so it cannot go back in the pocket.
+		_let_fly(1.5)
 	soldier.weapon().cooldown = maxf(soldier.weapon().cooldown, 0.3)
 	_show_gun()
 
 
-## A click with something other than a weapon in the hands.
+## Gear goes as soon as it is out. A grenade goes when the key is let go; until then its fuse burns down.
+func _work_held(delta: float) -> void:
+	if empty_hands > 0.0:
+		return
+	if held == "grenade" and Input.is_action_pressed("grenade"):
+		if grenade_wait > 0.0 or smoke_grenades:
+			return
+		if cooked == 0.0:
+			sound.play_ui("pin", 1.0, -6.0)
+		var before: float = cooked
+		cooked += delta
+		if int(cooked) > int(before):
+			sound.play_ui("tick", 1.0, -6.0)
+		if cooked >= FUSE:
+			soldier.grenades -= 1
+			held = ""
+			var at: Vector3 = camera.global_position
+			_show_gun()
+			battle.projectiles.explode(at, ProjectileSystem.GRENADE_BLAST, ProjectileSystem.GRENADE_DAMAGE * 2.0, soldier, "Grenade", ProjectileSystem.GRENADE_PIERCE)
+		return
+	if grenade_wait <= 0.0:
+		_use_held()
+
+
 func _use_held() -> void:
 	if grenade_wait > 0.0 or empty_hands > 0.0:
 		return
 	var done: bool = _throw_grenade() if held == "grenade" else _use_gear()
 	if done:
 		arms.let_go()
-		empty_hands = 0.45
-		trigger_held = true
+		empty_hands = 0.4
+	else:
+		_put_away()
 
 
 func _switch(index: int) -> void:
@@ -384,6 +426,14 @@ func _physics_process(delta: float) -> void:
 
 	var wish: Vector3 = Basis(Vector3.UP, look_yaw) * Vector3(stick.x, 0.0, stick.y)
 	var sprinting: bool = _sprinting(stick)
+	if sprinting and soldier.weapon().reload_left > 0.0:
+		if wished_run:
+			# Reloading was asked for in mid-run: slow down for it.
+			sprinting = false
+		else:
+			# Breaking into a run drops the reload.
+			soldier.weapon().reload_left = 0.0
+	wished_run = _sprinting(stick)
 	running = sprinting and is_on_floor()
 	var speed: float = WALK
 	if soldier.prone:
@@ -804,11 +854,8 @@ func _handle_fire(sprinting: bool) -> void:
 		trigger_held = false
 	if held != "" and soldier.vehicle != null:
 		_put_away()
-	if held != "" and not wheel_open and has_control():
-		if Input.is_action_just_pressed("aim") and empty_hands <= 0.0:
-			_put_away()
-		elif Input.is_action_just_pressed("fire"):
-			_use_held()
+	if held != "":
+		_work_held(get_physics_process_delta_time())
 		return
 	if trigger_held:
 		return
@@ -858,12 +905,21 @@ func current_spread() -> float:
 func _throw_grenade() -> bool:
 	if soldier.vehicle != null or soldier.grenades <= 0 or grenade_wait > 0.0 or battle.rules.over:
 		return false
+	_let_fly(19.0)
+	if smoke_grenades or cooked <= 0.0:
+		sound.play_ui("pin", 1.0, -6.0)
+	return true
+
+
+## The grenade leaves the hand, with whatever is left of its fuse.
+func _let_fly(speed: float) -> void:
 	soldier.grenades -= 1
 	grenade_wait = 0.9
 	var aim: Basis = Basis.from_euler(Vector3(look_pitch + 0.12, look_yaw, 0.0))
-	battle.projectiles.throw_grenade(soldier, camera.global_position - aim.z * 0.4, -aim.z * 19.0 + velocity * 0.5, smoke_grenades)
-	sound.play_ui("pin", 1.0, -6.0)
-	return true
+	battle.projectiles.throw_grenade(soldier, camera.global_position - aim.z * 0.4, -aim.z * speed + velocity * 0.5, smoke_grenades)
+	if not smoke_grenades:
+		battle.projectiles.live[battle.projectiles.live.size() - 1].life = maxf(0.05, FUSE - cooked)
+	cooked = 0.0
 
 
 func _handle_resupply() -> void:

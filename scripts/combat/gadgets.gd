@@ -10,19 +10,19 @@ signal incoming(where: Vector3)
 ## What can be carried besides a rifle and pistol, in menu order.
 const GEAR: Array = [
 	{"id": "launcher", "name": "Rocket launcher", "about": "Shrike RL, key 4. Good against armour and buildings."},
-	{"id": "medic", "name": "Medic bag", "about": "Take it out with 3, click to throw. Heals everyone within 6 m of it for half a minute. Three carried."},
-	{"id": "mines", "name": "Vehicle mines", "about": "Take one out with 3, click to lay it. Enemy vehicles set it off. Three carried."},
-	{"id": "repair", "name": "Repair kit", "about": "Take it out with 3, click to mend the nearest friendly vehicle by a third. Three uses."},
-	{"id": "ammo", "name": "Ammo bag", "about": "Take it out with 3, click to throw. Refills ammunition within 6 m of it for half a minute. Three carried."},
-	{"id": "sensor", "name": "Motion sensor", "about": "Take one out with 3, click to plant it. Marks enemies within 30 m for 45 seconds. Three carried."},
-	{"id": "beacon", "name": "Spawn beacon", "about": "Take it out with 3, click to plant a radio you can deploy at, until an enemy finds it."},
+	{"id": "medic", "name": "Medic bag", "about": "3 throws it. Heals everyone within 6 m of it for half a minute. Three carried."},
+	{"id": "mines", "name": "Vehicle mines", "about": "3 lays one. Enemy vehicles set it off. Three carried."},
+	{"id": "repair", "name": "Repair kit", "about": "3 mends the nearest friendly vehicle by a third. Three uses."},
+	{"id": "ammo", "name": "Ammo bag", "about": "3 throws it. Refills ammunition within 6 m of it for half a minute. Three carried."},
+	{"id": "sensor", "name": "Motion sensor", "about": "3 plants one. Marks enemies within 30 m for 45 seconds. Three carried."},
+	{"id": "beacon", "name": "Spawn beacon", "about": "3 plants a radio you can deploy at, until an enemy finds it."},
 ]
 const SMOKE_LIFE: float = 17.0
 const SMOKE_RADIUS: float = 6.0
 const MAX_MINES: int = 6
 const MEND_RADIUS: float = 6.0
 const BAG_LIFE: float = 30.0
-const MAX_BAGS: int = 6
+const MAX_BAGS: int = 14
 const SENSOR_LIFE: float = 45.0
 const SENSOR_RADIUS: float = 30.0
 const STRIKE_WAIT: float = 150.0
@@ -47,11 +47,11 @@ func _init(owner_battle: Battle) -> void:
 	battle = owner_battle
 
 
-## What is in the hands, for the ammunition panel, and what a click does with it.
+## What is being done with the gear in the hands, for the ammunition panel.
 static func verb(id: String) -> String:
 	if id == "repair":
-		return "mend"
-	return "throw" if id == "medic" or id == "ammo" else "plant"
+		return "Mending"
+	return "Throwing" if id == "medic" or id == "ammo" else "Planting"
 
 
 static func gear_name(id: String) -> String:
@@ -101,9 +101,11 @@ func tick(dt: float) -> void:
 
 
 func _throw_bag(s: Soldier) -> void:
-	var from: Vector3 = s.eye()
-	var ahead: Vector3 = s.facing()
-	bags.append({"kind": s.gear, "pos": from, "vel": ahead * 6.0 + Vector3(0.0, 2.2, 0.0) + Vector3(s.vel.x, 0.0, s.vel.z) * 0.5, "landed": false, "until": battle.now + BAG_LIFE, "next": 0.0, "by": s, "thanked": []})
+	toss_bag(s, s.gear, s.facing() * 6.0 + Vector3(0.0, 2.2, 0.0) + Vector3(s.vel.x, 0.0, s.vel.z) * 0.5)
+
+
+func toss_bag(s: Soldier, kind: String, push: Vector3) -> void:
+	bags.append({"kind": kind, "pos": s.eye(), "vel": push, "landed": false, "until": battle.now + BAG_LIFE, "next": 0.0, "by": s, "thanked": []})
 	if bags.size() > MAX_BAGS:
 		bags.pop_front()
 

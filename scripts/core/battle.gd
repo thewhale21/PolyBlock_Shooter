@@ -25,6 +25,7 @@ var last_push: LastPush
 var fieldcraft: Fieldcraft
 var temper: Temper
 var rooms: Rooms
+var supplies: Supplies
 
 ## How far everybody can see compared with a clear day.
 var sight: float = 1.0
@@ -69,6 +70,7 @@ func start(battle_config: BattleConfig) -> void:
 	rooms = Rooms.new(self)
 	soldiers.populate()
 	leadership = Leadership.new(self)
+	supplies = Supplies.new(self)
 	_ray = PhysicsRayQueryParameters3D.new()
 	_ray.collision_mask = WORLD_LAYER
 
@@ -83,6 +85,7 @@ func _physics_process(delta: float) -> void:
 		c.tick()
 	leadership.tick()
 	gadgets.tick(delta)
+	supplies.tick()
 	temper.tick()
 	tally.tick()
 	rescue.tick(delta)

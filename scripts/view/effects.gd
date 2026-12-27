@@ -26,6 +26,7 @@ var smoke_wait: float = 0.0
 var mines: MultiMesh
 ## Thrown bags, one layer each for medic and ammo.
 var bag_layers: Dictionary = {}
+var pouch_layer: MultiMesh
 var trail_wait: float = 0.0
 var dust: Color = Color(0.55, 0.48, 0.36)
 ## How much to draw: 0.4 on Low up to 1 on High.
@@ -68,6 +69,7 @@ func setup(owner_battle: Battle) -> void:
 	mines = _layer(disc.build(), Gadgets.MAX_MINES + 6, false, "")
 	for kind in ["medic", "ammo"]:
 		bag_layers[kind] = _layer(sack(kind).build(), Gadgets.MAX_BAGS, false, "")
+	pouch_layer = _layer(sack("ammo").build(), Supplies.MAX_POUCHES, false, "")
 	for i in range(4):
 		var lamp: OmniLight3D = OmniLight3D.new()
 		lamp.shadow_enabled = false
@@ -348,6 +350,11 @@ func _show_bags() -> void:
 				layer.set_instance_transform(n, Transform3D(Basis(Vector3.UP, bag["by"].id + spin), bag["pos"]))
 				n += 1
 		layer.visible_instance_count = n
+	var few: int = mini(battle.supplies.pouches.size(), pouch_layer.instance_count)
+	for i in range(few):
+		var pouch: Dictionary = battle.supplies.pouches[i]
+		pouch_layer.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(i) * 1.7).scaled(Vector3(0.42, 0.42, 0.42)), pouch["pos"] + Vector3(0.25, 0.02, 0.0)))
+	pouch_layer.visible_instance_count = few
 
 
 ## Damaged vehicles trail smoke, and wrecks burn until they are cleared away.

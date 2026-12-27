@@ -42,7 +42,7 @@ func setup(owner_battle: Battle, owner_player: Player) -> void:
 		["Look round corners", "Press %s to get up. Then hold %s and press %s or %s to lean." % [_k("prone"), _k("lean"), _k("left"), _k("right")], _stay, _leaned],
 		["Shooting", "Go to the sandbags and drop the three figures ahead. Hold the right mouse button to aim, left to fire.", _range.bind([[-10.0, -14.0], [0.0, -10.0], [10.0, -14.0]], 0.0, 45.0), _all_down],
 		["Reload", "Press %s to reload before you need to." % _k("reload"), _stay, _reloading],
-		["Grenades", "Three of them are bunched up behind cover. Take out a grenade with %s, aim above them and click the left mouse button to throw it." % _k("grenade"), _range.bind([[3.0, -8.0], [5.0, -9.0], [4.0, -6.5]], 4.0, 18.0), _all_down],
+		["Grenades", "Three of them are bunched up behind cover. Aim above them and tap %s to throw a grenade. Hold the key and the fuse burns in your hand, so it goes off sooner. Not too long." % _k("grenade"), _range.bind([[3.0, -8.0], [5.0, -9.0], [4.0, -6.5]], 4.0, 18.0), _all_down],
 		["Spotting", "Look at the far figure and tap %s to mark it for your whole side." % _k("orders"), _range.bind([[2.0, -60.0]], 0.0, 12.0), _spotted],
 		["Giving orders", "Hold %s for the command wheel, move the mouse to an order, and let go." % _k("orders"), _stay, _gave_order],
 		["Sending the squad", "Look at the marker over The Yard and tap %s. Your squad goes there." % _k("orders"), _stay, _sent],

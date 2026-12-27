@@ -45,6 +45,8 @@ var mending: float = 0.0
 var calling: String = ""
 ## Where a fallen friend lies that this medic is on the way to, or null.
 var patient: Variant = null
+## When this soldier has another medic or ammo bag to throw.
+var next_bag: float = 0.0
 ## Spawn protection for the player, ended early by firing.
 var safe_until: float = -1.0
 

@@ -231,7 +231,7 @@ func _check_shooting() -> void:
 	var s: Soldier = null
 	var e: Soldier = null
 	for one in battle.soldiers.all:
-		if one.is_player or one.weapons.is_empty():
+		if one.is_player:
 			continue
 		if s == null:
 			s = one
@@ -241,7 +241,8 @@ func _check_shooting() -> void:
 		_check("Shooting", false, "nobody to test")
 		return
 	# Whatever they carried, this is about the rifle.
-	s.weapons[0] = battle.arsenal.make("ar")
+	battle.soldiers.give_kit(s, ["ar", "pistol"], 0)
+	battle.soldiers.give_kit(e, ["ar", "pistol"], 0)
 	var shares: Array = []
 	for gap in [15.0, 90.0]:
 		var landed: int = 0

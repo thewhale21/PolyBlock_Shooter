@@ -100,6 +100,11 @@ func _score(q: Squad, p: CapturePoint) -> float:
 	for other in squads:
 		if other != q and other.point == p:
 			others += 1
+	var part: float = battle.rules.mode.share(p, team)
+	if part >= 0.0:
+		# Every place worth holding gets its garrison, however far it is from the base.
+		var short_by: float = part * float(squads.size()) - float(others)
+		return clampf(short_by, -3.0, 3.0) * 1.4 - Squad.flat_distance(q.center, p.pos) / 400.0 + (0.7 if p.enemies_of(team) > 0 or p.team != team else 0.0) + (0.5 if p == q.point else 0.0) + battle.rng.randf() * 0.2
 	var score: float = -Squad.flat_distance(q.center, p.pos) / 130.0
 	if p.team == team:
 		score += 0.1

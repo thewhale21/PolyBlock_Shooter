@@ -14,26 +14,15 @@ var _told: bool = true
 
 func setup() -> void:
 	super.setup()
-	var battle: Battle = rules.battle
-	var from: Vector3 = battle.base_position(attacker)
-	var axis: Vector3 = (battle.base_position(1 - attacker) - from).normalized()
-	var rows: Array = []
-	for p in rules.points:
-		rows.append([(p.pos - from).dot(axis), p])
-	rows.sort_custom(_nearer)
-	var count: int = maxi(1, int(ceilf(float(rows.size()) / 2.0)))
+	var count: int = maxi(1, int(ceilf(float(order.size()) / 2.0)))
 	for i in range(count):
 		sectors.append([])
-	for i in range(rows.size()):
-		sectors[mini(int(float(i * count) / float(rows.size())), count - 1)].append(rows[i][1])
+	for i in range(order.size()):
+		sectors[mini(int(float(i * count) / float(order.size())), count - 1)].append(order[i])
 	at = clampi(rules.battle.config.foothold, 0, count - 1)
 	for i in range(at):
 		for p in sectors[i]:
 			_give(p)
-
-
-func _nearer(a: Array, b: Array) -> bool:
-	return a[0] < b[0]
 
 
 ## Sectors are handed over in `setup`, once they are known.
@@ -82,6 +71,12 @@ func on_captured(_p: CapturePoint) -> void:
 		_opens_at = rules.battle.now + rules.battle.config.regroup
 		_told = false
 	rules.announced.emit("Sector %d taken. %s left" % [at, "One" if sectors.size() - at == 1 else str(sectors.size() - at)], attacker)
+
+
+func share(p: CapturePoint, team: int) -> float:
+	if team == attacker or not in_play(p, team):
+		return -1.0
+	return 1.0 / float(sectors[at].size())
 
 
 func status() -> String:

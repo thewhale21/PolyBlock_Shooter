@@ -22,6 +22,7 @@ To edit, open `project.godot` in Godot.
 - **Vehicles:** scout car, truck, carrier, tank, flak gun, gunship, transport helicopter, fighter, strike plane, landing boat, patrol boat
 - **Soldiers with their own ideas:** most play the objective, but some hunt for kills, sneak round the back, sit on a hill with a rifle, charge straight in or hang back. The death camera tells you which kind got you
 - **The AI page** of the setup screen: skill, how accurately each side shoots, how vehicle crews drive, and the mix of play styles
+- **Supplies:** friends throw medic and ammo bags to whoever needs them, you first. The fallen leave ammunition you can walk over to pick up
 - **Attachments:** a sight, muzzle, underbarrel and magazine for every main weapon, chosen on the deploy screen and unlocked by level
 - **Your squad:** six soldiers who follow you, ride with you and take orders
 - **Conditions:** day, dusk or night, with clear sky, overcast, fog, rain, storm or snow. The AI sees less in the dark and in bad weather
@@ -38,7 +39,7 @@ using it, you take over from the AI driver wherever it is.
 battle with you defending. A side close to losing gets one last push, with heavy bombers and extra armour.
 
 **Medics:** a fallen soldier can be revived for a short while. AI medics come for you too, so wait rather than redeploy
-if the screen says one is coming. Playing as a medic, press E beside a fallen friend. 3 takes out a medic bag and the left mouse button throws it: it heals everyone near it, you included.
+if the screen says one is coming. Playing as a medic, press E beside a fallen friend. 3 throws a medic bag: it heals everyone near it, you included.
 
 **After you die:** a camera shows who got you. Then deploy at a base, an objective, a vehicle, a squad mate or your own beacon.
 
@@ -56,9 +57,9 @@ In Sandbox, press Esc on foot to place any vehicle in front of you.
 | Space, facing something | Vault, climb on, or go through a window |
 | Alt with A or D | Lean around a corner |
 | Mouse, left / right button | Look, fire / aim |
-| R, F | Reload, melee |
-| G, then left mouse | Take out a grenade, then throw it. Right mouse or a weapon key puts it away |
-| 3, then left mouse | Take out your class's gear, then use it: medic or ammo bag, mines, repair kit, motion sensor or beacon |
+| R, F | Reload, melee. Breaking into a sprint cancels a reload |
+| G | Throw a grenade. Hold it and the fuse burns in your hand (3.2 seconds in all), so it goes off sooner after you let go |
+| 3 | Throw or use your class's gear at once: medic or ammo bag, mines, repair kit, motion sensor or beacon |
 | Q, tapped | Spot enemies near the crosshair, for your whole side |
 | Q, tapped on an objective | Send your squad to attack it, or to hold it if it is yours |
 | Q, held | Command wheel: move the mouse to choose, let go to give the order |

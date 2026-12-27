@@ -5,7 +5,6 @@ extends DefenceMode
 
 const FUSE: float = 45.0
 const TARGETS: int = 4
-const OPEN: int = 2
 
 ## In the order they come into play, from the attackers' end.
 var targets: Array = []
@@ -35,10 +34,6 @@ func setup() -> void:
 	for i in range(mini(battle.config.foothold, count - 1)):
 		blown.append(targets[i])
 		_give(targets[i])
-
-
-func _nearer(a: Array, b: Array) -> bool:
-	return a[0] < b[0]
 
 
 ## Checked four times a second.
@@ -91,9 +86,15 @@ func in_play(p: CapturePoint, _team: int) -> bool:
 		if t == p:
 			return true
 		open += 1
-		if open >= OPEN:
+		if open >= DefenceMode.OPEN:
 			return false
 	return false
+
+
+func share(p: CapturePoint, team: int) -> float:
+	if team == attacker or not in_play(p, team):
+		return -1.0
+	return 1.0 / float(mini(DefenceMode.OPEN, targets.size() - blown.size()))
 
 
 func can_capture(p: CapturePoint) -> bool:

@@ -306,9 +306,21 @@ func _draw_status() -> void:
 		var what: String = ("Smoke grenade" if player.smoke_grenades else "Frag grenade") if bomb else Gadgets.gear_name(s.gear)
 		_text(Vector2(right - 240.0, bottom - 66.0), what, 16, PAPER)
 		_text(Vector2(right - 240.0, bottom - 30.0), "%d left" % (s.grenades if bomb else s.gear_left), 28, PAPER)
-		_text(Vector2(right - 240.0, bottom - 10.0), "Fire to %s, aim to put away" % ("throw" if bomb else Gadgets.verb(s.gear)), 13, PAPER)
+		var doing: String = Gadgets.verb(s.gear)
+		if bomb:
+			doing = "Let go of %s to throw" % Controls.key("grenade")
+		_text(Vector2(right - 240.0, bottom - 10.0), doing, 13, PAPER)
+		if bomb and player.cooked > 0.0:
+			# The fuse, round the crosshair, so there is no need to look away.
+			var burnt: float = clampf(player.cooked / Player.FUSE, 0.0, 1.0)
+			var hot: Color = Color(1.0, lerpf(0.9, 0.2, burnt), 0.25)
+			draw_arc(size * 0.5, 34.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - burnt), 40, hot, 4.0)
+			_text(size * 0.5 + Vector2(-60.0, 58.0), "%.1f s" % maxf(0.0, Player.FUSE - player.cooked), 16, hot, HORIZONTAL_ALIGNMENT_CENTER, 120.0)
 	else:
 		_draw_ammo(s, w, right, bottom)
+		var main: WeaponState = s.weapons[0]
+		if float(main.ammo + main.reserve) < float(main.def.reserve) * 0.35:
+			_text(Vector2(right - 520.0, bottom - 102.0), "Low on ammunition: friends, the fallen and our objectives have more", 13, Color(1.0, 0.80, 0.40), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
 	var left: float = MAP_SIZE + 40.0
 	draw_rect(Rect2(left, bottom - 30.0, 210.0, 30.0), INK)
 	if s.prone or s.crouching:
@@ -490,6 +502,8 @@ func _draw_markers() -> void:
 			_text(at + Vector2(-80.0, 42.0), extra, 14, Color(1.0, 0.80, 0.40), HORIZONTAL_ALIGNMENT_CENTER, 160.0)
 		_text(at + Vector2(-40.0, 27.0), "%d m" % int(camera.global_position.distance_to(p.pos)), 12, Color(PAPER, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 80.0)
 	for bag in battle.gadgets.bags:
+		if bag["by"].team != player.soldier.team:
+			continue
 		var over_bag: Vector3 = bag["pos"] + Vector3(0.0, 0.9, 0.0)
 		if bag["landed"] and not camera.is_position_behind(over_bag) and camera.global_position.distance_to(over_bag) < 45.0:
 			_text(camera.unproject_position(over_bag) + Vector2(-50.0, 0.0), "%s  %d s" % ["Medic bag" if bag["kind"] == "medic" else "Ammo bag", int(bag["until"] - battle.now)], 12, MATE, HORIZONTAL_ALIGNMENT_CENTER, 100.0)

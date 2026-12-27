@@ -72,6 +72,7 @@ func populate() -> void:
 			s.squad = squad
 			s.slot = squad.members.size()
 			squad.members.append(s)
+			s.next_bag = 10.0 + float(s.id % 12) * 4.0
 			battle.temper.assign(s)
 
 

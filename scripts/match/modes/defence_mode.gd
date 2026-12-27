@@ -2,9 +2,13 @@ class_name DefenceMode
 extends GameMode
 ## One side starts with every objective. Each one the attackers take is lost for good and earns them reinforcements.
 
-const REWARD: int = 40
+const REWARD: int = 28
+## How many objectives can be attacked at once.
+const OPEN: int = 2
 
 var attacker: int = 1
+## Every objective, from the attackers' end to the other.
+var order: Array = []
 var _guns_at: float = 0.0
 
 
@@ -13,21 +17,29 @@ func set_attacker(team: int) -> void:
 
 
 func setup() -> void:
+	var from: Vector3 = rules.battle.base_position(attacker)
+	var axis: Vector3 = (rules.battle.base_position(1 - attacker) - from).normalized()
+	var rows: Array = []
+	for p in rules.points:
+		rows.append([(p.pos - from).dot(axis), p])
+	rows.sort_custom(_nearer)
+	order = []
+	for row in rows:
+		order.append(row[1])
 	for p in rules.points:
 		p.team = 1 - attacker
 		p.control = 1.0 if p.team == 0 else -1.0
 	_start_from(rules.battle.config.foothold)
 
 
+func _nearer(a: Array, b: Array) -> bool:
+	return a[0] < b[0]
+
+
 ## Ground kept from an earlier attack: the objectives nearest the attackers, but never all of them.
 func _start_from(count: int) -> void:
-	var from: Vector3 = rules.battle.base_position(attacker)
-	for i in range(mini(count, rules.points.size() - 1)):
-		var next: CapturePoint = null
-		for p in rules.points:
-			if p.team != attacker and (next == null or Squad.flat_distance(p.pos, from) < Squad.flat_distance(next.pos, from)):
-				next = p
-		_give(next)
+	for i in range(mini(count, order.size() - 1)):
+		_give(order[i])
 
 
 func _give(p: CapturePoint) -> void:
@@ -85,8 +97,41 @@ func ground_taken() -> int:
 	return rules.held_by(attacker)
 
 
+## The objectives still standing, nearest the attackers first.
+func _standing() -> Array:
+	var out: Array = []
+	for p in order:
+		if p.team != attacker:
+			out.append(p)
+	return out
+
+
 func can_capture(p: CapturePoint) -> bool:
-	return p.team != attacker
+	var i: int = _standing().find(p)
+	return i >= 0 and i < OPEN
+
+
+func marks(p: CapturePoint) -> bool:
+	return can_capture(p)
+
+
+## The defenders man what is under attack and dig in at the one behind it.
+func share(p: CapturePoint, team: int) -> float:
+	if team == attacker:
+		return -1.0
+	var left: Array = _standing()
+	var i: int = left.find(p)
+	if i < 0:
+		return -1.0
+	if left.size() == 1:
+		return 1.0
+	if left.size() == 2:
+		return 0.5
+	return [0.38, 0.38, 0.24][i] if i < 3 else 0.0
+
+
+func status() -> String:
+	return "%d of %d positions left" % [_standing().size(), rules.points.size()]
 
 
 func unlimited(team: int) -> bool:
@@ -106,4 +151,5 @@ func on_time_up() -> void:
 
 
 func in_play(p: CapturePoint, team: int) -> bool:
-	return p.team != attacker or team == attacker
+	var i: int = _standing().find(p)
+	return i >= 0 and i < (OPEN if team == attacker else OPEN + 1)

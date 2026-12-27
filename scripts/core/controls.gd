@@ -14,8 +14,8 @@ const KEYS: Dictionary = {
 ## What the settings page calls them. Anything not listed cannot be changed.
 const TITLES: Dictionary = {
 	"forward": "Forward", "back": "Back", "left": "Left", "right": "Right", "jump": "Jump or climb", "sprint": "Sprint",
-	"crouch": "Crouch, or slide when running", "prone": "Lie down", "lean": "Lean, held with left or right", "crouch_alt": "Crouch, second key", "reload": "Reload", "grenade": "Take out a grenade, or drop bombs",
-	"melee": "Melee", "weapon_1": "Main weapon", "weapon_2": "Sidearm", "gear": "Take out gear: medic bag and so on", "weapon_3": "Special weapon: rocket launcher", "use": "Use vehicle, or revive",
+	"crouch": "Crouch, or slide when running", "prone": "Lie down", "lean": "Lean, held with left or right", "crouch_alt": "Crouch, second key", "reload": "Reload", "grenade": "Throw a grenade, hold to cook it; or drop bombs",
+	"melee": "Melee", "weapon_1": "Main weapon", "weapon_2": "Sidearm", "gear": "Throw or use gear: medic bag and so on", "weapon_3": "Special weapon: rocket launcher", "use": "Use vehicle, or revive",
 	"swap": "Change seat", "orders": "Spot, send squad, hold for orders", "map": "Map", "lamp": "Lamp", "scores": "Scores", "redeploy": "Redeploy",
 }
 

@@ -141,6 +141,12 @@ func ground_taken() -> int:
 	return 0
 
 
+## The share of its squads a team should keep at an objective, from 0 to 1. Negative leaves it to the commander, which is
+## right when ground can change hands anywhere.
+func share(_p: CapturePoint, _team: int) -> float:
+	return -1.0
+
+
 ## Whether an objective still matters to a team's planning.
 func in_play(_p: CapturePoint, _team: int) -> bool:
 	return true
