@@ -62,8 +62,8 @@ li .bar{gap:4px;flex-wrap:nowrap}li .bar button{padding:6px 10px}
 </section>
 <section>
   <h2>Battles</h2>
-  <p>The server goes down this list and starts again at the top. It waits while nobody is here.</p>
-  <label class="tick"><input type="checkbox" data-key="playlist"><span>Go through the list by itself. Without this, whoever joined first chooses every battle.</span></label>
+  <p>The server goes down this list and starts again at the top. A battle starts as soon as somebody joins, and the next one follows 15 seconds after the last. It waits while nobody is here.</p>
+  <label class="tick"><input type="checkbox" data-key="playlist"><span>Start by itself and go through the list. Nobody has to be ready. Without this, whoever joined first chooses every battle.</span></label>
   <label class="tick"><input type="checkbox" data-key="shuffle"><span>Pick from the list at random</span></label>
   <ol id="list"></ol>
   <div class="bar"><button id="add">Add a battle</button><button id="every">Add every map</button><button id="clear">Clear the list</button></div>
@@ -156,7 +156,7 @@ function draw(){
   for(const id of ["rules","sides","ai","aim","vehicles","weapons","who","net"])$(id).replaceChildren();
   for(const i of document.querySelectorAll("[data-key]")){i.checked=opts[i.dataset.key];i.onchange=()=>{opts[i.dataset.key]=i.checked;changed()}}
   slider("rules","tickets","Reinforcements each",50);slider("rules","minutes","Time limit, minutes",5);slider("rules","objectives","Most objectives",1,"Maps with fewer use all they have.");
-  slider("rules","respawn","Wait after dying, seconds",1);slider("rules","wait","Between battles, seconds",5);
+  slider("rules","respawn","Wait after dying, seconds",1);slider("rules","wait","Extra wait between battles, seconds",5);
   slider("sides","south_soldiers","South soldiers",2,"People take the place of AI soldiers.");slider("sides","north_soldiers","North soldiers",2);
   choice("sides","south_army","South army",all.words.armies);choice("sides","north_army","North army",all.words.armies);
   choice("ai","skill","Skill",all.words.skill);choice("ai","temper","How they play",all.words.temper);choice("ai","crews","Vehicle crews",all.words.crews);

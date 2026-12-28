@@ -273,6 +273,11 @@ func faces() -> PackedVector3Array:
 	return _verts
 
 
+## The colour of every corner, in the same order.
+func colors() -> PackedColorArray:
+	return _colors
+
+
 func build() -> ArrayMesh:
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)

@@ -1098,8 +1098,8 @@ func aimed_point() -> CapturePoint:
 			var ahead: float = offset.dot(aim)
 			if ahead < 2.0:
 				continue
-			# As a share of what still counts: four metres close by, and about six degrees far off, where markers are small.
-			var off: float = (offset - aim * ahead).length() / maxf(4.0, ahead * lerpf(0.05, 0.105, clampf((ahead - 50.0) / 60.0, 0.0, 1.0)))
+			# As a share of what still counts: four metres close by, and about seven degrees far off, where markers are small.
+			var off: float = (offset - aim * ahead).length() / maxf(4.0, ahead * lerpf(0.05, 0.13, clampf((ahead - 50.0) / 60.0, 0.0, 1.0)))
 			if off < least:
 				least = off
 				best = p

@@ -499,6 +499,14 @@ func _is_war() -> bool:
 	return war != null and (battle == null or battle.remote == null or leading_war)
 
 
+## Joins the other side in the middle of a battle. The server gives out a new soldier there.
+func _change_side() -> void:
+	for p in online.lobby.get("people", []):
+		if int(p[0]) == online.my_id:
+			online.say("side", [1 - int(p[2])])
+	_show_message("Changing sides", battle.map.title, Color.WHITE, [["Leave", _leave_online]])
+
+
 func _stop_for_all() -> void:
 	online.say("stop")
 
@@ -732,6 +740,8 @@ func _on_finished(winner: int, reason: String) -> void:
 		_show_message(title, body, Factions.color(winner), [["Back to the war map", show_campaign]])
 		return
 	if battle.remote != null:
+		if bool(online.lobby.get("list", false)):
+			body += "\n\nThe next battle starts by itself in a moment."
 		_show_message(title, body, Factions.color(winner), [["Back to the lobby", _show_lobby.bind("")]])
 		return
 	if testing_map:
@@ -826,6 +836,8 @@ func _pause_actions() -> Array:
 	actions.append(["Settings", _show_settings])
 	actions.append(["Controls", _show_controls])
 	if battle.remote != null:
+		if not Wire.together(battle.config) and not bool(online.lobby.get("fixed", false)) and not battle.rules.over:
+			actions.append(["Change sides", _change_side])
 		if online.leads():
 			actions.append(["End this battle for everybody", _stop_for_all])
 		actions.append(["Leave and close the server" if online.is_host() else "Leave the server", _leave_online])

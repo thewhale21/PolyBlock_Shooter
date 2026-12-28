@@ -69,14 +69,18 @@ func run(file: String) -> void:
 	Settings.set_quality(0)
 	file_path = file
 	var read: ConfigFile = ConfigFile.new()
-	if read.load(file) == OK:
+	var found: bool = read.load(file) == OK
+	if found:
+		boss = str(read.get_value("server", "boss", ""))
+	# By itself it goes through its list. Started from inside the game, it waits for whoever started it.
+	options["playlist"] = boss == ""
+	if found:
 		for key in ServerRules.DEFAULTS:
-			var v: Variant = ServerRules.take(key, read.get_value("server", key, ServerRules.DEFAULTS[key]))
+			var v: Variant = ServerRules.take(key, read.get_value("server", key, options[key]))
 			if v != null:
 				options[key] = v
 			else:
 				print("In %s, %s should look like this: %s" % [file, key, var_to_str(ServerRules.DEFAULTS[key])])
-		boss = str(read.get_value("server", "boss", ""))
 	else:
 		print("No settings found at %s, so the usual ones are used." % file)
 	if not open(Link.new()):
@@ -188,6 +192,11 @@ func _greet(id: int, d: Array) -> void:
 	people[id] = {"name": _unused(Wire.text(d, 2, 18)), "side": _smaller_side(), "boss": boss != "" and Wire.text(d, 4, 80) == boss, "in": false, "since": clock, "ready": false}
 	print("%s joined." % people[id]["name"])
 	_tell(id, "yes", [id])
+	if options["playlist"] and battle == null and (people.size() == 1 or next_at < 0.0):
+		# The first one here goes straight into a battle, with no lobby on the way.
+		_play_next()
+		if battle != null:
+			return
 	_tell_lobby()
 	if battle != null and not battle.rules.over:
 		_tell(id, "start", [turn, setup_now])
@@ -242,8 +251,11 @@ func _tell_lobby() -> void:
 	var rows: Array = []
 	for id in people:
 		rows.append([id, people[id]["name"], people[id]["side"], people[id]["in"], people[id]["ready"]])
-	var info: Dictionary = {"name": options["name"], "leader": leader() if not options["playlist"] else 0, "people": rows, "places": clampi(int(options["players"]), 1, MOST), "playing": battle != null, "plan": _plan_now(), "fixed": options["same_side"],
-		"together": battle != null and Wire.together(battle.config), "map": str(battle.map.def["name"]) if battle != null else "", "mode": battle.config.mode if battle != null else "", "outside": outside, "next": maxf(0.0, next_at - clock) if next_at >= 0.0 else -1.0}
+	var next: float = maxf(0.0, next_at - clock) if next_at >= 0.0 else -1.0
+	if options["playlist"] and ends_at >= 0.0:
+		next = maxf(0.0, ends_at - clock) + float(options["wait"])
+	var info: Dictionary = {"name": options["name"], "list": options["playlist"], "leader": leader() if not options["playlist"] else 0, "people": rows, "places": clampi(int(options["players"]), 1, MOST), "playing": battle != null, "plan": _plan_now(), "fixed": options["same_side"],
+		"together": battle != null and Wire.together(battle.config), "map": str(battle.map.def["name"]) if battle != null else "", "mode": battle.config.mode if battle != null else "", "outside": outside, "next": next}
 	for id in people:
 		_tell(id, "lobby", [info])
 
@@ -409,6 +421,7 @@ func _close_battle() -> void:
 func _on_finished(winner: int, reason: String) -> void:
 	print("It is over: %s." % reason if winner < 0 else "%s won: %s." % [Factions.short_name(winner), reason])
 	ends_at = clock + ENDING
+	_tell_lobby()
 
 
 func end_battle(why: String) -> void:
@@ -458,10 +471,8 @@ func _look_after() -> void:
 		_shut("Nobody is left, so the server is closing.")
 		return
 	if options["playlist"] and battle == null and not people.is_empty():
-		if next_at < 0.0:
-			next_at = clock + float(options["wait"])
-			_tell_lobby()
-		elif clock > next_at:
+		# Nobody has to say that they are ready.
+		if next_at < 0.0 or clock >= next_at:
 			_play_next()
 
 
@@ -502,7 +513,7 @@ func _play_next() -> void:
 	if c == null:
 		print("%s cannot be fought." % (ServerRules.title(entry, maps) if not entry.is_empty() else "An empty list"))
 		fighting = {}
-		next_at = clock + float(options["wait"])
+		next_at = clock + maxf(5.0, float(options["wait"]))
 		return
 	begin(c)
 

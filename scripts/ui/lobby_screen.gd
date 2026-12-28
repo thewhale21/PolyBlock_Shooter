@@ -141,6 +141,8 @@ func _choices(box: Control, info: Dictionary, plan: Array, people: Array) -> voi
 		row.add_child(UiKit.button("Your campaign", 18, _emit_campaign))
 	elif next >= 0.0:
 		box.add_child(UiKit.label("The next battle starts in about %d seconds" % int(next), 18))
+	elif bool(info.get("list", false)):
+		box.add_child(UiKit.label("The next battle starts by itself when this one is over", 18))
 	elif plan.is_empty():
 		box.add_child(UiKit.label("Waiting for %s to choose a battle" % _leader_name(), 18))
 	else:

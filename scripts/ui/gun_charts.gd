@@ -4,6 +4,8 @@ extends Control
 ## "group" for where shots land on a man. `other` is what is being thought about; the difference is green or red.
 
 var kind: String = "bars"
+## In dark ink, for lying on paper.
+var printed: bool = false
 var now: WeaponDef = null
 ## The same gun with nothing fitted.
 var bare: WeaponDef = null
@@ -41,25 +43,28 @@ func _draw_bars() -> void:
 	var mine: Array = GunStats.rows(now)
 	var plain: Array = GunStats.rows(bare)
 	var maybe: Array = GunStats.rows(other) if other != null else mine
+	var ink: Color = MapPaper.PRINT if printed else UiKit.PAPER
+	var good: Color = Color(0.09, 0.44, 0.20) if printed else UiKit.GOOD
+	var bad: Color = MapPaper.PENCIL if printed else UiKit.BAD
 	var step: float = size.y / float(mine.size())
 	for i in range(mine.size()):
 		var y: float = step * float(i)
 		var is_at: float = clampf(mine[i]["share"], 0.03, 1.0)
 		var goes_to: float = clampf(maybe[i]["share"], 0.03, 1.0)
-		var tone: Color = UiKit.PAPER
+		var tone: Color = ink
 		if absf(goes_to - is_at) > 0.004:
-			tone = UiKit.GOOD if goes_to > is_at else UiKit.BAD
-		_say(Vector2(0.0, y + 14.0), mine[i]["name"], 14, UiKit.MUTED)
-		_say(Vector2(0.0, y + 14.0), maybe[i]["text"], 14, tone, HORIZONTAL_ALIGNMENT_RIGHT, size.x)
+			tone = good if goes_to > is_at else bad
+		_say(Vector2(0.0, y + 14.0), mine[i]["name"], 15, Color(ink, 0.78))
+		_say(Vector2(0.0, y + 14.0), maybe[i]["text"], 15, tone, HORIZONTAL_ALIGNMENT_RIGHT, size.x)
 		var top: float = y + 20.0
-		draw_rect(Rect2(0.0, top, size.x, 6.0), Color(1.0, 1.0, 1.0, 0.10))
-		draw_rect(Rect2(0.0, top, size.x * minf(is_at, goes_to), 6.0), UiKit.PAPER)
-		if tone != UiKit.PAPER:
+		draw_rect(Rect2(0.0, top, size.x, 6.0), Color(ink, 0.14))
+		draw_rect(Rect2(0.0, top, size.x * minf(is_at, goes_to), 6.0), ink)
+		if tone != ink:
 			draw_rect(Rect2(size.x * minf(is_at, goes_to), top, size.x * absf(goes_to - is_at), 6.0), tone)
 		# Where the bare gun stands.
 		var mark: float = size.x * clampf(plain[i]["share"], 0.03, 1.0)
 		if absf(mark - size.x * is_at) > 1.5:
-			draw_rect(Rect2(mark - 1.0, top - 3.0, 2.0, 12.0), UiKit.ACCENT)
+			draw_rect(Rect2(mark - 1.0, top - 3.0, 2.0, 12.0), Color(0.86, 0.56, 0.0) if printed else UiKit.ACCENT)
 
 
 func _draw_reach() -> void:

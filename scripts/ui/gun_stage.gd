@@ -1,6 +1,6 @@
 class_name GunStage
 extends SubViewportContainer
-## A gun on a turntable, with everything that has been fitted to it. Drag to turn it. It leans in on the part being changed.
+## A gun on a turntable, with everything that has been fitted to it. Drag to turn it.
 
 const WIDE: float = 24.0
 
@@ -56,24 +56,64 @@ func setup(wanted: Vector2) -> void:
 	view.add_child(camera)
 
 
-func show_gun(def: WeaponDef, fit: Dictionary) -> void:
-	_shape = GunModels.shape_of(def)
+## Tells one gun and what is fitted to it from another.
+static func key_of(def: WeaponDef, fit: Dictionary) -> String:
 	var key: String = def.id
 	for part in ["sights", "muzzles", "unders", "clips", "camos"]:
 		key += "/" + str(fit.get(part, ""))
+	return key
+
+
+## The whole gun, dressed and painted.
+static func model(def: WeaponDef, fit: Dictionary) -> MeshKit:
+	var shape: String = GunModels.shape_of(def)
+	var kit: MeshKit = MeshKit.new()
+	GunModels.body(kit, shape, false, str(fit.get("sights", "")))
+	GunModels.dress(kit, shape, fit)
+	add_magazine(kit, shape)
+	if Progress.CAMOS.has(str(fit.get("camos", ""))):
+		GunModels.paint(kit, Progress.CAMOS[str(fit.get("camos", ""))])
+	return kit
+
+
+static func add_magazine(kit: MeshKit, shape: String) -> void:
+	var keep: Transform3D = kit.frame
+	kit.frame = keep * Transform3D(Basis.IDENTITY, GunModels.SPECS[shape]["mag"])
+	GunModels.magazine(kit, shape, false)
+	kit.frame = keep
+
+
+## Where a part sits on the gun.
+static func point_of(shape: String, part: String) -> Vector3:
+	var spec: Dictionary = GunModels.SPECS[shape]
+	if part == "sights":
+		return Vector3(0.0, float(spec["sight"]) - 0.01, -0.05)
+	if part == "muzzles":
+		return Vector3(0.0, 0.026, float(spec["muzzle"]) - 0.01)
+	if part == "unders":
+		return Vector3(0.0, -0.022, float(spec["hold"]))
+	if part == "clips":
+		return spec["mag"] + Vector3(0.0, -0.09, -0.01)
+	return Vector3(0.0, -0.01, 0.20 if spec["stock"] else 0.0)
+
+
+## Where a part is on the picture at this moment.
+func spot(part: String) -> Vector2:
+	if _shape == "":
+		return size * 0.5
+	var p: Vector3 = table.basis * (point_of(_shape, part) - look)
+	var toward: Vector3 = camera.position.normalized()
+	var k: float = size.y * 0.5 / tan(deg_to_rad(WIDE * 0.5)) / maxf(0.1, gap - p.dot(toward))
+	return size * 0.5 + Vector2(p.dot(camera.basis.x), -p.dot(camera.basis.y)) * k
+
+
+func show_gun(def: WeaponDef, fit: Dictionary) -> void:
+	_shape = GunModels.shape_of(def)
+	var key: String = key_of(def, fit)
 	if key == _shown:
 		return
 	_shown = key
-	var kit: MeshKit = MeshKit.new()
-	GunModels.body(kit, _shape, false, str(fit.get("sights", "")))
-	GunModels.dress(kit, _shape, fit)
-	var keep: Transform3D = kit.frame
-	kit.frame = keep * Transform3D(Basis.IDENTITY, GunModels.SPECS[_shape]["mag"])
-	GunModels.magazine(kit, _shape, false)
-	kit.frame = keep
-	if Progress.CAMOS.has(str(fit.get("camos", ""))):
-		GunModels.paint(kit, Progress.CAMOS[str(fit.get("camos", ""))])
-	piece.mesh = kit.build()
+	piece.mesh = model(def, fit).build()
 	piece.scale = Vector3.ONE
 
 
@@ -83,39 +123,35 @@ func show_item(kind: String) -> void:
 	if _shown == "item/" + kind:
 		return
 	_shown = "item/" + kind
-	piece.mesh = ViewModel.item(kind).build()
-	var big: float = 5.0 if kind == "frag" or kind == "smoke" else (1.5 if kind == "beacon" or kind == "mines" else 2.0)
-	piece.scale = Vector3(big, big, big)
-	look_to = Vector3(0.0, 0.05 if big > 4.0 else 0.18, 0.0)
-	gap_to = 1.55
+	var kit: MeshKit = ViewModel.item(kind)
+	var low: Vector3 = Vector3(INF, INF, INF)
+	var high: Vector3 = Vector3(-INF, -INF, -INF)
+	for p in kit.faces():
+		low = low.min(p)
+		high = high.max(p)
+	piece.mesh = kit.build()
+	piece.scale = Vector3.ONE
+	# Near enough to fill most of the page, whatever its size.
+	look_to = (low + high) * 0.5
+	gap_to = maxf(0.2, low.distance_to(high) * 0.5 * 1.25 / tan(deg_to_rad(WIDE * 0.5)))
 
 
-## Turns to one part, or stands back to show it all.
+## Stands far enough back for the whole gun and the names round it.
 func face(part: String) -> void:
 	if _shape == "":
 		return
 	var spec: Dictionary = GunModels.SPECS[_shape]
 	var front: float = float(spec["muzzle"]) - 0.05
 	var back: float = 0.33 if spec["stock"] else 0.10
-	var share: float = 1.0
-	look_to = Vector3(0.0, -0.02, (front + back) * 0.5)
-	if part == "sights":
-		look_to = Vector3(0.0, float(spec["sight"]) - 0.02, -0.06)
-		share = 0.58
-	elif part == "muzzles":
-		look_to = Vector3(0.0, 0.01, float(spec["muzzle"]) + 0.03)
-		share = 0.58
-	elif part == "unders":
-		look_to = Vector3(0.0, -0.02, float(spec["hold"]))
-		share = 0.62
-	elif part == "clips":
-		look_to = spec["mag"] + Vector3(0.0, -0.05, 0.0)
-		share = 0.66
+	look_to = Vector3(0.0, -0.055, (front + back) * 0.5)
+	if part == "sidearms":
+		look_to = Vector3(0.0, -0.045, look_to.z + 0.10)
 	var frame: Vector2 = custom_minimum_size
-	var half: float = (back - front) * 0.5 * 1.10
+	var half: float = (back - front) * 0.5 * 1.16
 	var from_width: float = half / (tan(deg_to_rad(WIDE * 0.5)) * frame.x / frame.y)
-	var from_height: float = 0.17 / tan(deg_to_rad(WIDE * 0.5))
-	gap_to = maxf(from_width, from_height) * share
+	# A sidearm has no names round it, so it can come closer.
+	var from_height: float = (0.19 if part == "sidearms" else 0.262) / tan(deg_to_rad(WIDE * 0.5))
+	gap_to = maxf(from_width, from_height)
 
 
 func _gui_input(event: InputEvent) -> void:

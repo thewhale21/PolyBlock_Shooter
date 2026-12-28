@@ -22,6 +22,8 @@ While the server runs, its settings are at http://127.0.0.1:24551 in a web brows
 
  - Battles: the list the server goes through, over and over. Each has a map, a mode, a time of day and a weather. Add, remove
    and reorder them whenever you like, or press Play now. Turn the list off and whoever joined first chooses instead.
+   A battle starts as soon as somebody joins, and the next one by itself after each result. Nobody has to be ready, and
+   you can change sides from the pause menu.
  - Rules and AI: soldiers on each side, reinforcements, time limit, objectives, AI skill and accuracy, vehicles and weapons.
  - Players: name, password, how many can join, and whether everybody fights the AI together.
  - The top of the page shows who is playing, and can end the battle or remove somebody.

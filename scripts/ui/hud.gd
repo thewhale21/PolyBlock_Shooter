@@ -436,20 +436,32 @@ func _draw_objective(camera: Camera3D, p: CapturePoint, open: bool) -> void:
 		_draw_target(at, r, step, int(gap.length()), inside, fade)
 	else:
 		_text(at + Vector2(-40.0, r + 15.0), "%d m" % int(gap.length()), 13, Color(PAPER, 0.9 * fade), HORIZONTAL_ALIGNMENT_CENTER, 80.0)
+	var lead: Leadership = battle.leadership
+	if inside and lead.squad != null and not player.wheel_open and player.aimed_point() == p:
+		# Any objective in view can be given to the squad, near or far, and whether or not it can be taken yet.
+		_draw_aimed(at, r)
 	if not open:
 		return
-	var lead: Leadership = battle.leadership
 	if lead.squad != null and lead.squad.led and lead.order != Leadership.Order.FOLLOW and lead.squad.point == p:
 		# Where the squad has been sent.
 		draw_arc(at, r + 5.0, 0.0, TAU, 28, MATE, 2.5)
 	if not inside:
 		return
-	if lead.squad != null and not player.wheel_open and player.aimed_point() == p:
-		draw_arc(at, r + 9.0, 0.0, TAU, 28, Color(PAPER, 0.8), 1.5)
-		_text(at + Vector2(-80.0, -r - 14.0), "Hold %s for squad orders" % Controls.key("orders"), 14, MATE, HORIZONTAL_ALIGNMENT_CENTER, 160.0)
 	var extra: String = battle.rules.mode.label(p) if step.is_empty() else ""
 	if extra != "":
-		_text(at + Vector2(-80.0, r + 31.0), extra, 14, Color(1.0, 0.80, 0.40, fade), HORIZONTAL_ALIGNMENT_CENTER, 160.0)
+		_text(at + Vector2(-80.0, r + 40.0), extra, 14, Color(1.0, 0.80, 0.40, fade), HORIZONTAL_ALIGNMENT_CENTER, 160.0)
+
+
+## A white box round the objective that an order would go to, with its distance inside.
+func _draw_aimed(at: Vector2, r: float) -> void:
+	var half: float = r + 12.0
+	for x in [-1.0, 1.0]:
+		for y in [-1.0, 1.0]:
+			var corner: Vector2 = at + Vector2(half * x, -r - 9.0 if y < 0.0 else r + 23.0)
+			for line in [[Color(0.0, 0.0, 0.0, 0.5), 4.5], [Color.WHITE, 2.5]]:
+				draw_line(corner, corner - Vector2(half * 0.5 * x, 0.0), line[0], line[1])
+				draw_line(corner, corner - Vector2(0.0, half * 0.5 * y), line[0], line[1])
+	_text(at + Vector2(-80.0, -r - 16.0), "Hold %s for squad orders" % Controls.key("orders"), 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 160.0)
 
 
 ## The words beside a target on a squad mission: what to do, how far, and any clock that is running. They go above the marker,

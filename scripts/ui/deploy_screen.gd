@@ -104,12 +104,9 @@ func _add_loadout() -> void:
 	panel.add_child(box)
 	loadout = LoadoutPanel.new()
 	box.add_child(loadout)
-	loadout.setup(battle.arsenal)
+	loadout.setup(battle.arsenal, true)
+	loadout.closed.connect(_on_close)
 	loadout.changed.connect(refresh)
-	var done: Button = UiKit.primary("Done", 18, _on_close)
-	done.size_flags_horizontal = Control.SIZE_SHRINK_END
-	done.custom_minimum_size = Vector2(LoadoutPanel.RIGHT, 0.0)
-	box.add_child(done)
 
 
 ## Back in the fight, perhaps thanks to a medic: next time starts from the map again.

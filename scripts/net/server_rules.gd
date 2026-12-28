@@ -5,13 +5,13 @@ extends RefCounted
 
 const DEFAULTS: Dictionary = {
 	"name": "PolyBlock server", "password": "", "players": 8, "same_side": false,
-	"playlist": false, "rotation": "", "shuffle": false, "wait": 20,
+	"playlist": false, "rotation": "", "shuffle": false, "wait": 0,
 	"south_soldiers": 40, "north_soldiers": 40, "south_army": 0, "north_army": 1, "tickets": 300, "minutes": 20, "respawn": 8, "objectives": 7,
 	"skill": 1, "south_accuracy": 100, "north_accuracy": 100, "crews": 0, "temper": 0, "no_vehicles": "", "no_weapons": "",
 	"port": 24550, "open_router": false, "page": true, "page_port": 24551, "page_password": "",
 }
 const LIMITS: Dictionary = {
-	"players": [1, 8], "wait": [5, 300], "south_soldiers": [6, 128], "north_soldiers": [6, 128], "south_army": [0, 1], "north_army": [0, 1],
+	"players": [1, 8], "wait": [0, 300], "south_soldiers": [6, 128], "north_soldiers": [6, 128], "south_army": [0, 1], "north_army": [0, 1],
 	"tickets": [50, 1000], "minutes": [5, 60], "respawn": [0, 20], "objectives": [1, 7], "skill": [0, 2], "south_accuracy": [25, 200],
 	"north_accuracy": [25, 200], "crews": [0, 3], "temper": [0, 4], "port": [1024, 65535], "page_port": [1024, 65535],
 }
