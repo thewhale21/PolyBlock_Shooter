@@ -2,6 +2,7 @@
  "missions": [
   {
    "id": "borrowed_ears",
+   "more": 1,
    "name": "Borrowed Ears",
    "at": 1,
    "map": "lowfield",

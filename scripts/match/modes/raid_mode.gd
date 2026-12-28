@@ -32,6 +32,9 @@ const MEDALS: Array = ["Unseen", "Nobody lost", "Quick work"]
 ## Footprints of the things that can be targets, in metres.
 const SIZES: Dictionary = {"mast": Vector2(2.4, 2.4), "jammer": Vector2(3.6, 2.4), "fuel": Vector2(5.0, 3.6), "ammo": Vector2(3.6, 2.4), "gun": Vector2(2.4, 4.4), "papers": Vector2(1.8, 1.0)}
 
+## How high the marker hangs over things that are not about as tall as a person.
+const TALL: Dictionary = {"mast": 6.0, "papers": 1.9, "jammer": 3.6, "fuel": 3.4, "gun": 3.2}
+
 var raid: Dictionary = {}
 ## One per target: kind, name, prop, stage, point, done, work, fuse, blasts, and whichever of who and ride applies.
 var steps: Array = []
@@ -40,6 +43,8 @@ var stage: int = 0
 var lives: int = 3
 var alert: bool = false
 var alert_at: float = 0.0
+## The player has told the squad to go in before anybody has fired.
+var loose: bool = false
 ## When each guard began to look at somebody, by soldier id.
 var noticed: Dictionary = {}
 ## Groups that walk about or come running: {squad, route, index, wait, called, from}.
@@ -385,7 +390,55 @@ func sight_of(s: Soldier) -> float:
 
 ## The squad does nothing to give itself away before the player does.
 func holds_fire(s: Soldier) -> bool:
-	return s.team == _us and not alert
+	return s.team == _us and sneaking()
+
+
+## Only people can give the squad away. Nobody should be found out by a friend who walked the wrong way.
+func overlooks(s: Soldier) -> bool:
+	return s.team == _us and sneaking() and rules.battle.seat_of(s) == null
+
+
+func sneaking() -> bool:
+	return not alert and not loose
+
+
+func let_loose(on: bool) -> void:
+	loose = on
+
+
+## The nearest spot to a target that no guard can see, on the squad's own side of it where there is a choice.
+func staging(goal: Vector3, from: Vector3) -> Vector3:
+	var battle: Battle = rules.battle
+	if not _watched(goal):
+		return goal
+	var best: Vector3 = from
+	var least: float = NEVER
+	var edge: float = battle.map.half - 8.0
+	for ring in range(1, 8):
+		for i in range(16):
+			var angle: float = float(i) / 16.0 * TAU
+			var out: float = 8.0 * float(ring)
+			var x: float = goal.x + cos(angle) * out
+			var z: float = goal.z + sin(angle) * out
+			if absf(x) > edge or absf(z) > edge or battle.map.nav.is_blocked(x, z):
+				continue
+			var spot: Vector3 = battle.map.ground(x, z)
+			var cost: float = out + Squad.flat_distance(spot, from) * 0.6
+			if cost < least and not _watched(spot):
+				least = cost
+				best = spot
+	return best
+
+
+## Whether a guard stands close to a place, or could see somebody there from a little further off.
+func _watched(at: Vector3) -> bool:
+	for s in rules.battle.soldiers.all:
+		if s.team == _us or not s.alive:
+			continue
+		var gap: float = Squad.flat_distance(s.pos, at)
+		if gap < 14.0 or gap < 34.0 and rules.battle.line_clear(s.pos + Vector3(0.0, 1.62, 0.0), at + Vector3(0.0, 1.2, 0.0)):
+			return true
+	return false
 
 
 # --- The enemy's movements -----------------------------------------------------------------
@@ -398,7 +451,7 @@ func _move_enemy() -> void:
 	for p in posts:
 		p.counts = [0, 0]
 		for s: Soldier in battle.soldiers.near_segment(p.pos, p.pos, p.radius):
-			if s.alive and not s.captive and Squad.flat_distance(s.pos, p.pos) < p.radius:
+			if s.alive and not s.captive and not overlooks(s) and Squad.flat_distance(s.pos, p.pos) < p.radius:
 				p.counts[s.team] += 1
 	if not alert:
 		_stretch_legs()
@@ -459,6 +512,17 @@ func step_of(p: CapturePoint) -> Dictionary:
 		if step["point"] == p:
 			return step
 	return {}
+
+
+## Where to hang a target's marker: just over the person or the thing itself.
+func mark_at(step: Dictionary) -> Vector3:
+	var who: Variant = step["who"]
+	if who != null:
+		return who.render_pos + Vector3(0.0, 1.9 if who.crouching or who.prone else 2.4, 0.0)
+	var ride: Variant = step["ride"]
+	if ride != null:
+		return ride.pos + Vector3(0.0, ride.def.size.y + 1.0, 0.0)
+	return step["point"].pos + Vector3(0.0, float(TALL.get(step["prop"], 2.6)), 0.0)
 
 
 ## What the order list says about a target.

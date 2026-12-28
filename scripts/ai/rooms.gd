@@ -116,6 +116,9 @@ func garrison(s: Soldier) -> bool:
 
 ## Joins or starts an assault on the building an enemy was seen in. True while this soldier is part of one.
 func assault(s: Soldier) -> bool:
+	if battle.rules.mode.sneaking():
+		# Nobody storms a room before the alarm.
+		return false
 	var now: float = battle.now
 	var r: Variant = s.breach
 	if r == null:

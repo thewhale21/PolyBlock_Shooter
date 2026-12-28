@@ -177,7 +177,7 @@ func _footsteps() -> void:
 		if half != s.last_step:
 			s.last_step = half
 			if s.render_vel.length() > 1.2:
-				play_at("step_%d" % randi_range(1, 4), s.render_pos, 1.0, -13.0, 0.12)
+				play_at("step_%d" % randi_range(1, 4), s.render_pos, 1.0, -11.0, 0.12)
 
 
 func _on_shot(shooter: Soldier, muzzle: Vector3, def: WeaponDef) -> void:

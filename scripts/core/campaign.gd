@@ -222,6 +222,45 @@ func plan() -> Array:
 	return out
 
 
+## Where to draw each squad mission on the map, by id: near the way from what comes before it in the plan to what comes after,
+## wherever there is most room. As shares of the map, like the places.
+func mission_spots() -> Dictionary:
+	var out: Dictionary = {}
+	var taken: Array = []
+	for t in territories():
+		taken.append(Vector2(float(t["x"]), float(t["y"])))
+	var steps: Array = plan()
+	for m in missions():
+		var before: Dictionary = territory(here()["home"])
+		var after: Dictionary = territory(here()["enemy_home"])
+		var seen: bool = false
+		for step in steps:
+			if step["id"] == m["id"]:
+				seen = true
+			elif step["kind"] == "battle" and not seen:
+				before = territory(step["id"])
+			elif step["kind"] == "battle":
+				after = territory(step["id"])
+				break
+		var middle: Vector2 = Vector2(float(before["x"]) + float(after["x"]), float(before["y"]) + float(after["y"])) * 0.5
+		var best: Vector2 = middle
+		var most: float = -1.0e9
+		for i in range(19):
+			for k in range(17):
+				var at: Vector2 = Vector2(0.08 + 0.048 * float(i), 0.12 + 0.05 * float(k))
+				var room: float = 1.0
+				for other in taken:
+					# Names are wide, so neighbours to the side need to be further off.
+					room = minf(room, Vector2((at.x - other.x) * 0.95, at.y - other.y).length())
+				var worth: float = minf(room, 0.19) * 3.0 - at.distance_to(middle)
+				if worth > most:
+					most = worth
+					best = at
+		out[m["id"]] = best
+		taken.append(best)
+	return out
+
+
 ## The one thing to do now, or an empty dictionary. Ground that was lost comes round again before anything new.
 func next_step() -> Dictionary:
 	if won_war:
@@ -254,13 +293,13 @@ func mission_config(id: String) -> BattleConfig:
 	var c: BattleConfig = BattleConfig.new()
 	var raid: Dictionary = m.duplicate(true)
 	raid["lives"] = level["lives"]
-	raid["group"] = level["group"]
+	raid["group"] = int(level["group"]) + int(m.get("more", 0))
 	raid["mates"] = level["mates"]
 	c.raid = raid
 	c.mode = "raid"
 	var own: String = source.get_base_dir() + "/missions/" + str(m["map"]) + ".json"
 	c.map_path = own if FileAccess.file_exists(own) else "res://data/missions/" + str(m["map"]) + ".json"
-	c.soldiers = [6 + RaidMode.captives_of(m), RaidMode.groups_of(m) * int(level["group"])]
+	c.soldiers = [6 + RaidMode.captives_of(m), RaidMode.groups_of(m) * int(raid["group"])]
 	c.difficulty = level["skill"]
 	c.ai_aim = [level["ours"], int(roundf(lerpf(90.0, 125.0, depth()) * float(level["theirs"]) * 0.01))]
 	c.hour = int(m.get("hour", 0))

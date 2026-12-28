@@ -151,6 +151,7 @@ func spawn(s: Soldier, where: Vector3) -> void:
 	s.sheltered = false
 	s.board = null
 	s.rocket_target = null
+	s.prey = null
 	s.dodge_until = 0.0
 	s.marked_until = -1.0
 	s.harm = {}
@@ -286,6 +287,7 @@ func tick(dt: float) -> void:
 
 
 func _respawn_ai(s: Soldier) -> void:
+	battle.hunters.rearm(s)
 	give_kit(s, [s.role_weapon, s.role_second], s.role_grenades)
 	if battle.vehicles.claim_for(s):
 		spawn_into_claim(s)

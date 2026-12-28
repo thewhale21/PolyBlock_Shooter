@@ -40,11 +40,12 @@ its own `missions.json`, with maps in a `missions` folder beside it.
 |---|---|
 | `at` | How many places must be held before it comes up |
 | `map`, `hour`, `weather` | Where and when. `start` and `help_from` move the two ends, as `[x, z]` |
-| `goal`, `brief`, `effect` | One line, the page before it starts, and what it changes |
+| `goal`, `brief`, `effect` | One line, the text beside the map, and what it changes |
 | `steps` | Targets: `kind` (`blow`, `kill`, `take`, `free`, `hold`, `leave`), `name`, `x`, `z`, and `stage`. Those of a later stage open when the earlier ones are done |
 | `posts` | Guarded places, `[x, z, radius]`, one group each. A `kill` target leads the group numbered `post` |
 | `patrols` | Rounds walked by a group each, as lists of `[x, z]` |
 | `help` | Groups that come when the alarm is raised. A `hold` target has `secs` and `waves` of its own |
+| `more` | How many more soldiers every enemy group has than the difficulty gives it |
 | `supplies`, `destroys`, `weakens` | The reward: supplies, vehicles the enemy loses on this front, and the share of its reinforcements it loses |
 
 `opening`, `on_alarm` and a step's `say` are lines on the radio, `[who, text]`. With `in_order` the steps' lines are used in the order

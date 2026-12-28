@@ -320,6 +320,11 @@ func _draw() -> void:
 		var at: Vector2 = camera.unproject_position(p.pos)
 		var fade: float = 1.0 if now else 0.6
 		var color: Color = Color(Factions.color(p.team), fade)
+		if mode is RaidMode:
+			var step: Dictionary = mode.step_of(p)
+			TaskIcon.paint(self, at, 14.0, step["kind"], fade)
+			_say(UiKit.font(), at + Vector2(0.0, 36.0), RaidMode.order_of(step), 15, Color(UiKit.PAPER, fade))
+			continue
 		draw_circle(at, 16.0, Color(UiKit.INK, 0.92 * fade))
 		draw_arc(at, 16.0, 0.0, TAU, 32, color, 2.5)
 		_say(UiKit.heavy(), at + Vector2(0.0, 7.0), char(65 + p.id), 20, color)

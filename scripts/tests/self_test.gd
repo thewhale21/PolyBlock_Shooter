@@ -537,7 +537,7 @@ func _begin_tour(sea: bool) -> void:
 		var hunters: bool = menu.config.ai_mix[1] == 55 and int(menu.shares[1].value) == 55
 		menu._set_aim(50, 1)
 		_check("AI settings", hunters and BattleConfig.from_dict(menu.config.to_dict()).ai_aim[1] == 50, "presets move the sliders and are saved")
-		_check("Menu", menu.maps.size() >= 5 and menu.views.size() == 5, "%d maps, %d screens" % [menu.maps.size(), menu.views.size()])
+		_check("Menu", menu.maps.size() >= 5 and menu.views.size() == 6, "%d maps, %d screens" % [menu.maps.size(), menu.views.size()])
 		_check_loadout(menu.loadout)
 		menu.queue_free()
 		_check_screens()

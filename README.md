@@ -15,7 +15,8 @@ Windows may say it protected your PC, because the game is not signed. Choose **M
 ## Finding the objectives
 
 Every objective is marked with its letter and distance, from anywhere on the map. One that is behind you or off the screen waits
-at the edge with an arrow. Fainter ones cannot be taken yet. Before you deploy, the map shows all of them and who holds each.
+at the edge with an arrow. Fainter ones cannot be taken yet. On squad missions each kind of target has its own mark: somebody to
+kill, somebody to free, something to blow up, papers to take, a place to hold and the way out. Before you deploy, the map shows all of them and who holds each.
 
 ## Play with friends
 

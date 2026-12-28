@@ -153,11 +153,26 @@ def metal(freqs, seconds, rate):
     return sum(np.sin(2 * np.pi * f * t(seconds) + rng.uniform(0, 6)) * decay(seconds, rate * (0.7 + 0.3 * i)) for i, f in enumerate(freqs)) / len(freqs)
 
 
-def details():
+def steps():
+    """Boots on earth: the weight of the heel, the give of the ground, then the sole rolling over grit. Hardly anything high up."""
+    own = np.random.default_rng(41)
+    hiss = lambda seconds: own.standard_normal(int(seconds * RATE))
     for i in range(4):
-        s = 0.16
-        step = mix(s, (0, 1.0, band(noise(s), 90, 420 + 40 * i) * decay(s, 38, 0.004) * 2), (0.012, 0.45, band(noise(s), 900, 4200) * decay(s, 46, 0.012)))
-        save("step_%d" % (i + 1), step, 0.7)
+        s = 0.30
+        deep = 78 + 7 * own.uniform(-1, 1)
+        heel = sweep(0.13, deep * 1.7, deep, 38) * decay(0.13, 30, 0.004)
+        give = norm(band(hiss(0.16), 110, 420, 2) * decay(0.16, 30, 0.006))
+        # Grit is many small grains, not one long hiss.
+        grains = np.repeat(own.uniform(0, 1, 60) ** 3, int(0.004 * RATE))[:int(0.2 * RATE)]
+        roll = band(hiss(0.2), 260, 1300, 1)[:len(grains)] * band(grains, None, 300, 1)
+        roll = norm(roll * np.exp(-((t(0.2)[:len(grains)] - 0.05) / 0.045) ** 2))
+        toe = norm(band(hiss(0.1), 120, 520, 2) * decay(0.1, 42, 0.005))
+        gap = 0.07 + 0.012 * own.uniform(-1, 1)
+        x = mix(s, (0, 0.9, heel), (0.002, 0.75, give), (0.02, 0.30, roll), (gap, 0.38, toe))
+        save("step_%d" % (i + 1), band(x, 45, 2200, 2), 0.72, 0.03)
+
+
+def details():
     s = 0.22
     save("impact_dirt", mix(s, (0, 1.0, band(noise(s), 110, 900) * decay(s, 34) * 2), (0.01, 0.4, band(noise(s), 1500, 5000) * decay(s, 26, 0.01))), 0.8)
     save("impact_hard", mix(s, (0, 1.0, band(noise(s), 900, 6000) * decay(s, 60)), (0, 0.5, band(noise(s), 200, 700) * decay(s, 48) * 2), (0.03, 0.2, band(noise(s), 2500, 7000) * decay(s, 24, 0.01))), 0.8)
@@ -236,6 +251,7 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     weapons()
     blasts()
+    steps()
     details()
     loops()
     print(len(os.listdir(OUT)), "files in", os.path.normpath(OUT))

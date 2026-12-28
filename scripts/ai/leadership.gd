@@ -23,6 +23,8 @@ var order: int = Order.FREE
 var anchor: Vector3 = Vector3.ZERO
 var next_tick: float = 0.0
 var greeted: bool = false
+## Waiting out of sight near the place it was sent to, until the shooting starts.
+var lurking: bool = false
 ## The friend bringing ammunition or bandages, where to, and what.
 var aide: Soldier = null
 var aide_goal: Vector3 = Vector3.ZERO
@@ -103,6 +105,14 @@ func give(kind: int, where: Vector3) -> void:
 		if battle.map.nav.is_blocked(near.x, near.y):
 			ordered.emit("Squad: no way to reach that")
 			return
+	# The same order a second time means now, seen or not.
+	var again: bool = lurking and order == kind and Squad.flat_distance(where, anchor) < 14.0
+	if again:
+		battle.rules.mode.let_loose(true)
+		_go_in()
+		return
+	battle.rules.mode.let_loose(false)
+	lurking = false
 	order = kind
 	next_tick = 0.0
 	squad.has_waypoint = false
@@ -120,7 +130,27 @@ func give(kind: int, where: Vector3) -> void:
 	var limit: float = battle.map.half - 16.0
 	var free: Vector2 = battle.map.nav.nearest_free(clampf(where.x, -limit, limit), clampf(where.z, -limit, limit))
 	anchor = battle.map.ground(free.x, free.y)
-	_spread(6.5 if kind == Order.ATTACK else 5.0, kind == Order.HOLD)
+	if battle.rules.mode.sneaking():
+		var wait: Vector3 = battle.rules.mode.staging(anchor, squad.center if squad.alive_count > 0 else anchor)
+		if Squad.flat_distance(wait, anchor) > 1.0:
+			lurking = true
+			_spread(wait, 3.0, true)
+			ordered.emit("Squad: moving up quietly. We go in when you open fire. Order it again to go now")
+			return
+	_take_up()
+
+
+## The shooting has started, or the player will not wait for it.
+func _go_in() -> void:
+	lurking = false
+	next_tick = 0.0
+	_take_up()
+
+
+## Everybody to the place they were sent to.
+func _take_up() -> void:
+	var kind: int = order
+	_spread(anchor, 6.5 if kind == Order.ATTACK else 5.0, kind == Order.HOLD)
 	var title: String = ""
 	for p in battle.rules.points:
 		if battle.rules.mode.shows_points() and Squad.flat_distance(p.pos, anchor) < p.radius + 8.0:
@@ -129,20 +159,20 @@ func give(kind: int, where: Vector3) -> void:
 	ordered.emit(("Squad: attacking" if kind == Order.ATTACK else "Squad: defending") + (title if title != "" else " there"))
 
 
-## One place each around the anchor, in cover if they are to stay.
-func _spread(gap: float, cover: bool) -> void:
+## One place each around a spot, in cover if they are to stay.
+func _spread(middle: Vector3, gap: float, cover: bool) -> void:
 	squad.slots = []
-	var toward: Vector3 = (battle.base_position(1 - squad.team) - anchor).normalized()
+	var toward: Vector3 = (battle.base_position(1 - squad.team) - middle).normalized()
 	for i in range(squad.members.size()):
 		var angle: float = float(i) / float(squad.members.size()) * TAU + 0.4
-		var spot: Vector3 = anchor + Vector3(cos(angle), 0.0, sin(angle)) * gap
+		var spot: Vector3 = middle + Vector3(cos(angle), 0.0, sin(angle)) * gap
 		if cover:
-			var cp: CoverPoint = battle.map.find_cover(squad.members[i], spot, anchor + toward * 120.0, 12.0, false)
+			var cp: CoverPoint = battle.map.find_cover(squad.members[i], spot, middle + toward * 120.0, 5.0 if lurking else 12.0, false)
 			if cp != null:
 				spot = cp.pos
 		var free: Vector2 = battle.map.nav.nearest_free(spot.x, spot.z)
 		if battle.map.nav.is_blocked(free.x, free.y):
-			free = Vector2(anchor.x, anchor.z)
+			free = Vector2(middle.x, middle.z)
 		squad.slots.append(battle.map.ground(free.x, free.y))
 	for s in squad.members:
 		if s.alive and s.state == Soldier.State.ADVANCE:
@@ -222,6 +252,8 @@ func tick() -> void:
 	squad.led = order != Order.FREE
 	if not squad.led:
 		return
+	if lurking and not battle.rules.mode.sneaking():
+		_go_in()
 	if order == Order.FOLLOW:
 		_follow()
 	_ride_along()

@@ -92,6 +92,14 @@ var board: Vehicle = null
 var board_seat: int = 0
 var rocket_target: Vehicle = null
 var rocket_since: float = 0.0
+## Armour this soldier is going after, where from, where it was then, and until when. See TankHunters.
+var prey: Vehicle = null
+var hunt_spot: Vector3 = Vector3.ZERO
+var hunt_from: Vector3 = Vector3.ZERO
+var hunt_until: float = 0.0
+var next_hunt: float = 0.0
+## What they carry when there is no armour about, or empty until that is known.
+var usual_second: String = ""
 var role_second: String = "pistol"
 
 # Movement

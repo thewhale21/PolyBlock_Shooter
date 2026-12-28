@@ -20,6 +20,7 @@ var tally: Tally
 var leadership: Leadership
 var lofts: Lofts
 var spotting: Spotting
+var hunters: TankHunters
 var rescue: Rescue
 var last_push: LastPush
 var fieldcraft: Fieldcraft
@@ -70,6 +71,7 @@ func start(battle_config: BattleConfig) -> void:
 	soldiers.killed.connect(_on_killed)
 	lofts = Lofts.new(self)
 	spotting = Spotting.new(self)
+	hunters = TankHunters.new(self)
 	rescue = Rescue.new(self)
 	last_push = LastPush.new(self)
 	fieldcraft = Fieldcraft.new(self)
@@ -249,6 +251,7 @@ func _physics_process(delta: float) -> void:
 	for seat in seats:
 		seat.leadership.tick()
 		seat.tally.tick()
+	hunters.tick()
 	gadgets.tick(delta)
 	supplies.tick()
 	support.tick()

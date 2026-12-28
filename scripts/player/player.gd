@@ -1243,7 +1243,7 @@ func _process(delta: float) -> void:
 		if now_foot != foot:
 			foot = now_foot
 			if speed > 1.5 and soldier.vehicle == null:
-				sound.play_at("step_%d" % randi_range(1, 4), smooth_position, 0.95, -16.0 if soldier.crouching else (-6.0 if running else -10.0), 3.0)
+				sound.play_at("step_%d" % randi_range(1, 4), smooth_position, 0.95, -14.0 if soldier.crouching else (-4.0 if running else -8.0), 3.0)
 		var step: float = clampf(speed / 7.0, 0.0, 1.0) * (1.0 - ads * 0.8)
 		camera.global_position += Vector3(0.0, absf(cos(step_phase)) * 0.035 * step, 0.0) + camera.global_basis.x * sin(step_phase) * 0.016 * step
 		camera.rotation += Vector3(0.0, 0.0, sin(step_phase) * 0.0035 * step)

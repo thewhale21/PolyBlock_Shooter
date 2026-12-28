@@ -64,9 +64,9 @@ func _look_for_armour(s: Soldier) -> void:
 		tube.start_reload()
 	var old: Vehicle = s.rocket_target
 	s.rocket_target = null
-	if tube.is_dry() or s.suppression > 0.85:
+	if tube.is_dry() or s.suppression > 0.95:
 		return
-	var best_d: float = 100.0
+	var best_d: float = 125.0
 	for v in battle.vehicles.all:
 		if not v.alive or v.team == s.team or v.occupants() == 0 or v.def.move == "plane" and not v.grounded:
 			continue
@@ -94,7 +94,7 @@ func _perceive(s: Soldier) -> void:
 	var forward: Vector3 = s.facing()
 	var candidates: Array = []
 	for e: Soldier in system.near_segment(s.pos, s.pos, view):
-		if not e.alive or e.team == s.team or e.captive:
+		if not e.alive or e.team == s.team or e.captive or battle.rules.mode.overlooks(e):
 			continue
 		var to: Vector3 = e.pos - s.pos
 		var d: float = to.length()
@@ -250,7 +250,7 @@ func _choose_goal(s: Soldier) -> void:
 		return
 	var squad: Squad = s.squad
 	var bounding: bool = battle.temper.presses_on(s, squad.is_bounding(s, now))
-	var own_way: Variant = battle.temper.errand(s)
+	var own_way: Variant = s.hunt_spot if s.prey != null else battle.temper.errand(s)
 	s.speed_scale = (squad.pace_for(s, squad.goal_for(s)) if own_way == null and s.style != Temper.Style.RUSHER else 1.0) * battle.temper.pace(s)
 	if squad.led and Squad.flat_distance(s.pos, squad.goal_for(s)) > 9.0:
 		s.speed_scale = 1.3
@@ -259,7 +259,7 @@ func _choose_goal(s: Soldier) -> void:
 	if s.state == Soldier.State.ENGAGE:
 		# The holding fireteam stops to shoot; the bounding one presses on while firing.
 		var close: bool = Squad.flat_distance(s.pos, s.threat_pos) < 14.0
-		if not bounding or close or s.weapon().def.id == "sniper":
+		if s.prey == null and not bounding or close or s.weapon().def.id == "sniper":
 			s.clear_path()
 			return
 		s.speed_scale = 0.62
@@ -307,7 +307,7 @@ func _find_intruder(s: Soldier) -> Soldier:
 	var best: Soldier = null
 	var best_d: float = 1.0e9
 	for e: Soldier in system.near_segment(p.pos, p.pos, p.radius):
-		if e.alive and e.team != s.team and Squad.flat_distance(e.pos, p.pos) < p.radius:
+		if e.alive and e.team != s.team and not battle.rules.mode.overlooks(e) and Squad.flat_distance(e.pos, p.pos) < p.radius:
 			var d: float = e.pos.distance_squared_to(s.pos)
 			if d < best_d:
 				best_d = d

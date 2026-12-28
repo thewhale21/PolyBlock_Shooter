@@ -181,6 +181,26 @@ func holds_fire(_s: Soldier) -> bool:
 	return false
 
 
+## Whether the enemy pays no attention to somebody yet.
+func overlooks(_s: Soldier) -> bool:
+	return false
+
+
+## Whether a squad sent somewhere should keep out of sight until the shooting starts.
+func sneaking() -> bool:
+	return false
+
+
+## The player wants the squad to start the fight itself, or takes that back.
+func let_loose(_on: bool) -> void:
+	pass
+
+
+## Where a squad waits before it goes in at a place: the place itself when nobody watches it.
+func staging(goal: Vector3, _from: Vector3) -> Vector3:
+	return goal
+
+
 ## Something here to be done by holding the use key, or an empty dictionary.
 func task_near(_who: Soldier) -> Dictionary:
 	return {}

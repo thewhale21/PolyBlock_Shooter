@@ -605,7 +605,8 @@ func hurt(v: Vehicle, pierce: float, attacker: Soldier, label: String, dir: Vect
 		amount *= 1.5
 	for s in v.crew:
 		if s != null and s.is_player:
-			amount *= float(battle.config.level()["player_damage"])
+			# Less of a favour than on foot: armour is protection enough.
+			amount *= maxf(0.8, float(battle.config.level()["player_damage"]))
 			break
 	v.last_harm = "%s, %d by %s, %.1f m up" % [label, int(amount), attacker.title() if attacker != null else "nobody", v.pos.y - battle.map.height_at(v.pos.x, v.pos.z)]
 	v.health -= amount

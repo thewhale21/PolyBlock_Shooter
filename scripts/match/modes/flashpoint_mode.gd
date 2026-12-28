@@ -8,6 +8,8 @@ const DRAIN: int = 3
 
 var hot: CapturePoint = null
 var next: CapturePoint = null
+## Where the fight was before. Nobody can come back in there.
+var last: CapturePoint = null
 var _moves_at: float = 0.0
 var _seen: Array = []
 
@@ -28,6 +30,7 @@ func watch() -> void:
 		return
 	hot.team = CapturePoint.NEUTRAL
 	hot.control = 0.0
+	last = hot
 	hot = next
 	next = null
 	_moves_at = now + LASTS
@@ -50,7 +53,7 @@ func _pick() -> CapturePoint:
 
 
 func shared() -> Array:
-	return ["hot", "next", "_moves_at"]
+	return ["hot", "next", "last", "_moves_at"]
 
 
 func bleed() -> void:
@@ -79,8 +82,9 @@ func label(p: CapturePoint) -> String:
 
 
 ## Reinforcements arrive wherever their own side is gathered and safe, as well as at the objective once it is theirs.
+## Not at the one the fight has just left, however many of them are still standing about there.
 func is_friendly(p: CapturePoint, team: int) -> bool:
-	return p.enemies_of(team) == 0 and (p.team == team or p.counts[team] >= 3)
+	return p != last and p.enemies_of(team) == 0 and (p.team == team or p.counts[team] >= 3)
 
 
 func status() -> String:

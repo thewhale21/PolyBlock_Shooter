@@ -379,6 +379,10 @@ func _draw_compass() -> void:
 
 
 func _draw_point_badge(c: Vector2, p: CapturePoint, r: float, fade: float = 1.0) -> void:
+	if battle.rules.mode is RaidMode:
+		var step: Dictionary = battle.rules.mode.step_of(p)
+		TaskIcon.paint(self, c, r, step["kind"], fade * (0.4 if step["done"] else 1.0))
+		return
 	draw_circle(c, r, Color(0.05, 0.06, 0.07, 0.85 * fade))
 	var amount: float = absf(p.control)
 	if amount > 0.01:
@@ -394,6 +398,10 @@ func _draw_point_badge(c: Vector2, p: CapturePoint, r: float, fade: float = 1.0)
 ## arrow towards it. Those that nobody can take yet are fainter, and shown only when they are in view.
 func _draw_objective(camera: Camera3D, p: CapturePoint, open: bool) -> void:
 	var where: Vector3 = p.pos + Vector3(0.0, 11.0, 0.0)
+	var step: Dictionary = {}
+	if battle.rules.mode is RaidMode:
+		step = battle.rules.mode.step_of(p)
+		where = battle.rules.mode.mark_at(step)
 	var gap: Vector3 = where - camera.global_position
 	var eye: Basis = camera.global_transform.basis
 	var behind: bool = gap.dot(eye.z) > -0.1
@@ -402,8 +410,12 @@ func _draw_objective(camera: Camera3D, p: CapturePoint, open: bool) -> void:
 	var inside: bool = not behind and Rect2(40.0, 76.0, size.x - 80.0, size.y - 130.0).has_point(at)
 	if not inside and not open:
 		return
-	var color: Color = Factions.color(p.team)
+	var color: Color = Factions.color(p.team) if step.is_empty() else TaskIcon.COLORS[step["kind"]]
 	var r: float = 15.0 if open else 11.0
+	if not step.is_empty() and inside:
+		# Its point rests on the target, and it stays small up close.
+		r = 13.0
+		at -= Vector2(0.0, r * 1.35)
 	var fade: float = 1.0 if open else 0.55
 	if not inside:
 		var way: Vector2 = at - middle
@@ -418,8 +430,12 @@ func _draw_objective(camera: Camera3D, p: CapturePoint, open: bool) -> void:
 		# Out of the way of a careful shot.
 		fade *= 0.35
 	_draw_point_badge(at, p, r, fade)
-	draw_arc(at, r + 1.5, 0.0, TAU, 28, Color(color, 0.9 * fade), 2.0)
-	_text(at + Vector2(-40.0, r + 15.0), "%d m" % int(gap.length()), 13, Color(PAPER, 0.9 * fade), HORIZONTAL_ALIGNMENT_CENTER, 80.0)
+	if step.is_empty():
+		draw_arc(at, r + 1.5, 0.0, TAU, 28, Color(color, 0.9 * fade), 2.0)
+	if not step.is_empty():
+		_draw_task(at, r, step, int(gap.length()), inside, fade)
+	else:
+		_text(at + Vector2(-40.0, r + 15.0), "%d m" % int(gap.length()), 13, Color(PAPER, 0.9 * fade), HORIZONTAL_ALIGNMENT_CENTER, 80.0)
 	if not open:
 		return
 	var lead: Leadership = battle.leadership
@@ -431,9 +447,25 @@ func _draw_objective(camera: Camera3D, p: CapturePoint, open: bool) -> void:
 	if lead.squad != null and not player.wheel_open and player.aimed_point() == p:
 		draw_arc(at, r + 9.0, 0.0, TAU, 28, Color(PAPER, 0.8), 1.5)
 		_text(at + Vector2(-80.0, -r - 14.0), "Hold %s for squad orders" % Controls.key("orders"), 14, MATE, HORIZONTAL_ALIGNMENT_CENTER, 160.0)
-	var extra: String = battle.rules.mode.label(p)
+	var extra: String = battle.rules.mode.label(p) if step.is_empty() else ""
 	if extra != "":
 		_text(at + Vector2(-80.0, r + 31.0), extra, 14, Color(1.0, 0.80, 0.40, fade), HORIZONTAL_ALIGNMENT_CENTER, 160.0)
+
+
+## The words beside a target on a squad mission: what to do, how far, and any clock that is running. They go above the marker,
+## where they do not cover the target.
+func _draw_task(at: Vector2, r: float, step: Dictionary, metres: int, inside: bool, fade: float) -> void:
+	var far: String = "%d m" % metres
+	if not inside:
+		_text(at + Vector2(-40.0, r + 21.0), far, 13, Color(PAPER, 0.9 * fade), HORIZONTAL_ALIGNMENT_CENTER, 80.0)
+		return
+	var color: Color = Color(TaskIcon.COLORS[step["kind"]], fade)
+	var over: float = -r * 1.35 - 9.0
+	_text(at + Vector2(-130.0, over), far, 13, Color(PAPER, 0.9 * fade), HORIZONTAL_ALIGNMENT_CENTER, 260.0)
+	_text(at + Vector2(-130.0, over - 17.0), RaidMode.order_of(step), 15, color, HORIZONTAL_ALIGNMENT_CENTER, 260.0)
+	var clock_left: String = battle.rules.mode.label(step["point"])
+	if float(step["fuse"]) > 0.0 or step["begun"]:
+		_text(at + Vector2(-130.0, over - 36.0), clock_left, 15, Color(1.0, 0.80, 0.40, fade), HORIZONTAL_ALIGNMENT_CENTER, 260.0)
 
 
 func _draw_feed() -> void:
