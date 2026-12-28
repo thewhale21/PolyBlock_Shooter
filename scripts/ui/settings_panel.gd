@@ -1,10 +1,12 @@
 class_name SettingsPanel
-extends HBoxContainer
-## Sound, picture and mouse settings. Used by the main menu and by the pause menu; every change takes effect at once.
+extends VBoxContainer
+## Picture, sound and mouse settings on three pages. Used by the main menu and by the pause menu; every change takes effect at once.
 
 signal changed
 
-const MUTED: Color = Color(0.75, 0.78, 0.74)
+const PAGES: Array = ["Picture", "Sound", "Mouse and view"]
+
+const MUTED: Color = UiKit.MUTED
 const SHADOWS: Array = [0.0, 65.0, 140.0]
 const GRASS: Array = [0.0, 4500.0, 14000.0]
 const AMOUNTS: Array = [0.4, 0.75, 1.0]
@@ -12,15 +14,44 @@ const TARGETS: Array = [0, 30, 45, 60]
 const RAGDOLLS: Array = [0.0, 8.0, 18.0]
 
 
+var shown: int = 0
+var holder: MarginContainer
+
+
 func setup() -> void:
-	add_theme_constant_override("separation", 34)
+	add_theme_constant_override("separation", 14)
 	_build()
 
 
 func _build() -> void:
 	for child in get_children():
+		child.visible = false
 		child.queue_free()
-	var left: VBoxContainer = _column("Picture")
+	var row: HBoxContainer = UiKit.line_up(4)
+	add_child(row)
+	for i in range(PAGES.size()):
+		var tab: Button = UiKit.tab(PAGES[i], 22, _on_page.bind(i))
+		row.add_child(tab)
+		UiKit.mark(tab, i == shown)
+	holder = MarginContainer.new()
+	add_child(holder)
+	if shown == 0:
+		_picture()
+	elif shown == 1:
+		_sound()
+	else:
+		_view()
+
+
+func _on_page(index: int) -> void:
+	shown = index
+	_build.call_deferred()
+
+
+func _picture() -> void:
+	var pair: HBoxContainer = UiKit.line_up(40)
+	holder.add_child(pair)
+	var left: VBoxContainer = _column(pair)
 	var names: Array = []
 	for q in Settings.QUALITY:
 		names.append(q["name"])
@@ -34,24 +65,30 @@ func _build() -> void:
 	UiKit.choice(left, "Grass", ["Off", "Light", "Thick"], _nearest(GRASS, now["grass"]), _on_pick.bind("grass", GRASS))
 	UiKit.choice(left, "Smoke and sparks", ["Less", "Normal", "More"], _nearest(AMOUNTS, now["effects"]), _on_pick.bind("effects", AMOUNTS))
 	UiKit.choice(left, "Bodies that fall realistically", ["None", "Some", "Many"], _nearest(RAGDOLLS, now["ragdolls"]), _on_pick.bind("ragdolls", RAGDOLLS))
-	UiKit.check(left, "Glow", bool(now["glow"]), _on_flag.bind("glow"))
-	UiKit.check(left, "Shading in corners", bool(now["ssao"]), _on_flag.bind("ssao"))
-	UiKit.check(left, "Smooth edges", int(now["msaa"]) == 1, _on_edges)
-	UiKit.check(left, "Faster, plainer drawing (restart)", Settings.light, _on_light)
-	UiKit.slider(left, "Battle screen size (%)", 80, 150, 5, int(roundf(Settings.hud_size * 100.0)), _on_hud)
-	UiKit.slider(left, "Camera shake (%)", 0, 100, 10, int(roundf(Settings.shake * 100.0)), _on_shake)
-	UiKit.check(left, "Full screen", Settings.fullscreen, _on_fullscreen)
-	UiKit.check(left, "Match the screen (vsync)", Settings.vsync, _on_vsync)
-	UiKit.check(left, "Show frame rate", Settings.show_fps, _on_fps)
+	var right: VBoxContainer = _column(pair)
+	UiKit.check(right, "Glow", bool(now["glow"]), _on_flag.bind("glow"))
+	UiKit.check(right, "Shading in corners", bool(now["ssao"]), _on_flag.bind("ssao"))
+	UiKit.check(right, "Smooth edges", int(now["msaa"]) == 1, _on_edges)
+	UiKit.check(right, "Faster, plainer drawing (restart)", Settings.light, _on_light)
+	UiKit.slider(right, "Battle screen size (%)", 80, 150, 5, int(roundf(Settings.hud_size * 100.0)), _on_hud)
+	UiKit.slider(right, "Camera shake (%)", 0, 100, 10, int(roundf(Settings.shake * 100.0)), _on_shake)
+	UiKit.check(right, "Full screen", Settings.fullscreen, _on_fullscreen)
+	UiKit.check(right, "Match the screen (vsync)", Settings.vsync, _on_vsync)
+	UiKit.check(right, "Show frame rate", Settings.show_fps, _on_fps)
 	left.add_child(UiKit.label("If it runs slowly, lower the resolution first, then shadows.", 13, MUTED))
 
-	var right: VBoxContainer = _column("Sound")
+
+func _sound() -> void:
+	var right: VBoxContainer = _column(holder)
 	var titles: Dictionary = {"Master": "Everything", "Music": "Music", "Weapons": "Guns and explosions", "Engines": "Engines", "Ambience": "Wind and weather", "Interface": "Hits and clicks"}
 	for bus in Settings.BUSES:
 		UiKit.slider(right, titles[bus] + " (%)", 0, 100, 5, int(roundf(Settings.volumes[bus] * 100.0)), _on_volume.bind(bus))
 	UiKit.check(right, "Spoken radio messages", Settings.radio, _on_radio)
 	UiKit.check(right, "Write out what is said", Settings.subtitles, _on_subtitles)
-	right.add_child(UiKit.label("View", 20))
+
+
+func _view() -> void:
+	var right: VBoxContainer = _column(holder)
 	UiKit.slider(right, "Field of view", 60, 105, 1, int(Settings.fov), _on_fov)
 	UiKit.slider(right, "Mouse speed (%)", 20, 300, 10, int(roundf(Settings.sensitivity * 100.0)), _on_mouse)
 	UiKit.slider(right, "Mouse speed when aiming (%)", 20, 200, 10, int(roundf(Settings.aim_speed * 100.0)), _on_aim_speed)
@@ -65,11 +102,10 @@ func _build() -> void:
 	UiKit.check(right, "Crouch: press once instead of holding", Settings.toggle_crouch, _on_toggle_crouch)
 
 
-func _column(title: String) -> VBoxContainer:
-	var box: VBoxContainer = UiKit.column(8)
+func _column(where: Control) -> VBoxContainer:
+	var box: VBoxContainer = UiKit.column(10)
 	box.custom_minimum_size = Vector2(430.0, 0.0)
-	box.add_child(UiKit.label(title, 20))
-	add_child(box)
+	where.add_child(box)
 	return box
 
 

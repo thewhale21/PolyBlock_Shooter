@@ -17,10 +17,16 @@ signal join_requested(address: String, port: int, password: String)
 signal lobby_requested
 
 const MUTED: Color = UiKit.MUTED
-const RAIL: float = 290.0
+const RAIL: float = 330.0
+## How wide the front page is beside the list.
+const WIDE: float = 960.0
 
 var config: BattleConfig = BattleConfig.new()
 var maps: Array = []
+## The campaign as it stands, for the map on the front page.
+var war: Campaign = null
+var map_buttons: Array[Button] = []
+var mode_buttons: Array[Button] = []
 var about_mode: Label
 var about_map: Label
 var status: Label
@@ -70,36 +76,35 @@ func _build() -> void:
 	nav.clear()
 	tabs.clear()
 	loadout = null
-	var rail: PanelContainer = PanelContainer.new()
-	rail.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	rail.offset_right = RAIL
-	rail.add_theme_stylebox_override("panel", UiKit.box(Color(UiKit.INK, 0.90), 26.0, 30.0))
-	add_child(rail)
-	var side: VBoxContainer = UiKit.column(6)
-	rail.add_child(side)
-	var name_block: VBoxContainer = UiKit.column(-10)
+	map_buttons.clear()
+	mode_buttons.clear()
+	var side: VBoxContainer = UiKit.column(2)
+	side.position = Vector2(34.0, 30.0)
+	side.custom_minimum_size = Vector2(RAIL - 62.0, 838.0)
+	add_child(side)
+	var name_block: VBoxContainer = UiKit.column(-16)
 	side.add_child(name_block)
-	name_block.add_child(UiKit.title("POLYBLOCK", 42))
-	name_block.add_child(UiKit.title("SHOOTER", 42, UiKit.ACCENT))
-	side.add_child(UiKit.label("Version %s" % str(ProjectSettings.get_setting("application/config/version", "0")), 13, UiKit.MUTED))
+	name_block.add_child(UiKit.title("PolyBlock", 60))
+	name_block.add_child(UiKit.title("Shooter", 60))
+	side.add_child(UiKit.label("Version %s" % str(ProjectSettings.get_setting("application/config/version", "0")), 14, UiKit.MUTED))
 	var air: Control = Control.new()
-	air.custom_minimum_size = Vector2(0.0, 22.0)
+	air.custom_minimum_size = Vector2(0.0, 26.0)
 	side.add_child(air)
-	var entries: Array = [["Home", _show_view.bind("home")], ["Campaign", _on_campaign], ["Single battle", _show_view.bind("battle")], ["Play with friends", _show_view.bind("friends")], ["Loadout", _show_view.bind("loadout")], ["Training", _on_training], ["Map editor", _on_editor], ["Settings", _show_view.bind("settings")], ["Controls", _show_view.bind("controls")]]
+	var entries: Array = [["Home", _show_view.bind("home")], ["Campaign", _on_campaign], ["Single battle", _show_view.bind("battle")], ["Play with friends", _show_view.bind("friends")], ["Loadout", _show_view.bind("loadout")], ["Training", _on_training]]
+	var smaller: Array = [["Settings", _show_view.bind("settings")], ["Controls", _show_view.bind("controls")], ["Map editor", _on_editor], ["Quit", _on_quit]]
 	if online:
 		entries = [["Back to the lobby", _on_lobby]]
 		if leads:
 			entries.append_array([["Campaign", _on_campaign], ["Single battle", _show_view.bind("battle")]])
-		entries.append_array([["Loadout", _show_view.bind("loadout")], ["Settings", _show_view.bind("settings")], ["Controls", _show_view.bind("controls")]])
+		entries.append(["Loadout", _show_view.bind("loadout")])
+		smaller = [["Settings", _show_view.bind("settings")], ["Controls", _show_view.bind("controls")], ["Quit", _on_quit]]
 	for entry in entries:
-		var b: Button = UiKit.item(entry[0], 21, entry[1])
-		b.custom_minimum_size = Vector2(RAIL - 52.0, 50.0)
-		side.add_child(b)
-		nav[{"Single battle": "battle", "Play with friends": "friends"}.get(entry[0], str(entry[0]).to_lower())] = b
+		_add_entry(side, entry, 31)
 	var gap: Control = Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(gap)
-	side.add_child(UiKit.item("Quit", 17, _on_quit))
+	for entry in smaller:
+		_add_entry(side, entry, 20)
 	_home_view()
 	_battle_view()
 	_loadout_view()
@@ -109,20 +114,37 @@ func _build() -> void:
 	_show_view(view)
 
 
+func _add_entry(side: Control, entry: Array, font_size: int) -> void:
+	var b: Button = UiKit.entry(entry[0], font_size, entry[1])
+	b.custom_minimum_size = Vector2(RAIL - 62.0, 0.0)
+	side.add_child(b)
+	nav[{"Single battle": "battle", "Play with friends": "friends"}.get(entry[0], str(entry[0]).to_lower())] = b
+
+
+## Darker towards the list, so that it can be read over any battle.
+func _draw() -> void:
+	var dark: Color = Color(UiKit.INK, 0.94)
+	var clear: Color = Color(UiKit.INK, 0.0)
+	for part in [[0.0, RAIL * 0.8, dark, dark], [RAIL * 0.8, RAIL * 1.9, dark, clear]]:
+		draw_polygon(PackedVector2Array([Vector2(part[0], 0.0), Vector2(part[1], 0.0), Vector2(part[1], size.y), Vector2(part[0], size.y)]), PackedColorArray([part[2], part[3], part[3], part[2]]))
+
+
 ## A panel beside the list, with its name at the top. Only one shows at a time.
 func _view(id: String, title: String) -> VBoxContainer:
 	var panel: PanelContainer = UiKit.panel(0.0)
-	panel.position = Vector2(RAIL + 28.0, 30.0)
+	panel.position = Vector2(RAIL + 40.0, 30.0)
 	add_child(panel)
 	views[id] = panel
 	var box: VBoxContainer = UiKit.column(14)
 	panel.add_child(box)
 	if title != "":
-		box.add_child(UiKit.title(title, 32))
+		box.add_child(UiKit.title(title, 40))
 	return box
 
 
 func _show_view(id: String) -> void:
+	if id != view and views.has(id):
+		UiKit.reveal(views[id])
 	view = id
 	quick_map.text = _map_name()
 	quick_mode.text = _mode_name()
@@ -131,7 +153,7 @@ func _show_view(id: String) -> void:
 	for key in views:
 		views[key].visible = key == id
 	for key in nav:
-		UiKit.choose(nav[key], key == id)
+		UiKit.point(nav[key], key == id)
 
 
 func _show_page(index: int) -> void:
@@ -143,54 +165,69 @@ func _show_page(index: int) -> void:
 # --- Front page --------------------------------------------------------------------
 
 func _home_view() -> void:
-	var holder: VBoxContainer = UiKit.column(18)
-	holder.position = Vector2(RAIL + 28.0, 30.0)
+	var holder: VBoxContainer = UiKit.column(16)
+	holder.position = Vector2(RAIL + 40.0, 30.0)
 	add_child(holder)
 	views["home"] = holder
-	if not war_begun and not fought and _is_new():
-		var first: PanelContainer = UiKit.panel(620.0)
-		holder.add_child(first)
-		var lesson: VBoxContainer = UiKit.column(10)
-		first.add_child(lesson)
-		lesson.add_child(UiKit.heading("NEW HERE?"))
-		lesson.add_child(UiKit.wrapped("Seventeen short lessons on a quiet practice ground: moving, shooting, giving orders, driving and flying. Skip any of them.", 16, 570.0))
-		var learn: Button = UiKit.primary("Start training", 20, _on_training)
-		learn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		lesson.add_child(learn)
-	var war: PanelContainer = UiKit.panel(620.0)
-	holder.add_child(war)
-	var box: VBoxContainer = UiKit.column(10)
-	war.add_child(box)
-	box.add_child(UiKit.heading("CAMPAIGN"))
-	box.add_child(UiKit.title(war_title, 32))
-	box.add_child(UiKit.wrapped(war_note, 16, 570.0))
-	var go: Button = UiKit.primary("Continue the war" if war_begun else "Start the war", 20, _on_campaign)
-	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	box.add_child(go)
-	var pair: HBoxContainer = UiKit.line_up(18)
-	holder.add_child(pair)
-	var quick: PanelContainer = UiKit.panel(301.0)
-	pair.add_child(quick)
-	var fight: VBoxContainer = UiKit.column(8)
-	quick.add_child(fight)
-	fight.add_child(UiKit.heading("SINGLE BATTLE"))
-	quick_map = UiKit.title("", 22)
+	var sheet: VBoxContainer = UiKit.column(0)
+	holder.add_child(sheet)
+	if war != null:
+		var picture: WarMap = WarMap.new()
+		picture.custom_minimum_size = Vector2(WIDE, 470.0)
+		sheet.add_child(picture)
+		picture.setup(war, true)
+	var foot: PanelContainer = PanelContainer.new()
+	foot.custom_minimum_size = Vector2(WIDE, 0.0)
+	foot.add_theme_stylebox_override("panel", UiKit.box(UiKit.PANEL, 26.0, 18.0))
+	sheet.add_child(foot)
+	var line: HBoxContainer = UiKit.line_up(26)
+	foot.add_child(line)
+	var words: VBoxContainer = UiKit.column(2)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(words)
+	words.add_child(UiKit.title(war_title, 36))
+	words.add_child(UiKit.wrapped(war_note, 17, 560.0))
+	var go: Button = UiKit.primary("Continue the war" if war_begun else "Start the war", 26, _on_campaign)
+	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(go)
+	var row: HBoxContainer = UiKit.line_up(16)
+	holder.add_child(row)
+	var fresh: bool = not war_begun and not fought and _is_new()
+	var share: float = (WIDE - 32.0) / 3.0 if fresh else (WIDE - 16.0) / 2.0
+	if fresh:
+		var lesson: VBoxContainer = _slip(row, share)
+		lesson.add_child(UiKit.title("New here?", 26))
+		lesson.add_child(UiKit.wrapped("Seventeen short lessons on a quiet practice ground.", 15, share - 48.0))
+		lesson.add_child(UiKit.button("Start training", 17, _on_training))
+	var fight: VBoxContainer = _slip(row, share)
+	quick_map = UiKit.title("", 26)
 	fight.add_child(quick_map)
 	quick_mode = UiKit.label("", 15, UiKit.MUTED)
 	fight.add_child(quick_mode)
-	fight.add_child(UiKit.button("Fight here again" if fought else "Fight here", 16, _on_start))
-	fight.add_child(UiKit.button("Choose map and rules", 16, _show_view.bind("battle")))
-	var kit: PanelContainer = UiKit.panel(301.0)
-	pair.add_child(kit)
-	var arms: VBoxContainer = UiKit.column(8)
-	kit.add_child(arms)
-	arms.add_child(UiKit.heading("YOUR SOLDIER"))
-	quick_kit = UiKit.title("", 22)
+	_pair(fight, [UiKit.button("Fight again" if fought else "Fight here", 17, _on_start), UiKit.button("Change battle", 17, _show_view.bind("battle"))])
+	var arms: VBoxContainer = _slip(row, share)
+	quick_kit = UiKit.title("", 26)
 	arms.add_child(quick_kit)
 	quick_gun = UiKit.label("", 15, UiKit.MUTED)
 	arms.add_child(quick_gun)
-	arms.add_child(UiKit.button("Change loadout", 16, _show_view.bind("loadout")))
-	arms.add_child(UiKit.button("Training", 16, _on_training))
+	_pair(arms, [UiKit.button("Change loadout", 17, _show_view.bind("loadout"))])
+
+
+## One of the smaller panels under the map.
+func _slip(row: Control, across: float) -> VBoxContainer:
+	var panel: PanelContainer = UiKit.panel(across)
+	row.add_child(panel)
+	var box: VBoxContainer = UiKit.column(8)
+	panel.add_child(box)
+	return box
+
+
+func _pair(box: Control, buttons: Array) -> void:
+	var line: HBoxContainer = UiKit.line_up(8)
+	box.add_child(line)
+	for b in buttons:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(b)
 
 
 ## Whether nobody has earned anything on this PC yet.
@@ -259,27 +296,27 @@ func _battle_view() -> void:
 	body.add_child(left)
 	var row: HBoxContainer = UiKit.line_up(4)
 	left.add_child(row)
-	var titles: Array = ["Map and mode", "Forces", "AI", "Saved setups"]
+	var titles: Array = ["Map and mode", "Rules", "Forces", "AI", "Saved setups"]
 	for i in range(titles.size()):
-		var t: Button = UiKit.tab(titles[i], 16, _show_page.bind(i))
+		var t: Button = UiKit.tab(titles[i], 20, _show_page.bind(i))
 		row.add_child(t)
 		tabs.append(t)
 	var holder: MarginContainer = MarginContainer.new()
-	holder.custom_minimum_size = Vector2(0.0, 500.0)
+	holder.custom_minimum_size = Vector2(0.0, 570.0)
 	left.add_child(holder)
 	for i in range(titles.size()):
 		var page: VBoxContainer = UiKit.column(10)
 		holder.add_child(page)
 		pages.append(page)
 	var right: VBoxContainer = UiKit.column(10)
-	right.custom_minimum_size = Vector2(360.0, 0.0)
+	right.custom_minimum_size = Vector2(400.0, 0.0)
 	body.add_child(right)
 	sketch = MapSketch.new()
-	sketch.setup(360.0)
+	sketch.setup(400.0)
 	right.add_child(sketch)
-	map_title = UiKit.title("", 24)
+	map_title = UiKit.title("", 30)
 	right.add_child(map_title)
-	about_map = UiKit.wrapped("", 14, 360.0)
+	about_map = UiKit.wrapped("", 16, 400.0)
 	right.add_child(about_map)
 	if online:
 		right.add_child(UiKit.primary("Choose this battle", 24, _on_friends))
@@ -290,30 +327,56 @@ func _battle_view() -> void:
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			ways.add_child(b)
 	_battle_page(pages[0])
-	_forces_page(pages[1])
-	_ai_page(pages[2])
-	_saved_page(pages[3])
+	_rules_page(pages[1])
+	_forces_page(pages[2])
+	_ai_page(pages[3])
+	_saved_page(pages[4])
+	_set_map(_map_index())
+	_set_mode(_mode_index())
 	_show_page(0)
 
 
 # --- Pages -----------------------------------------------------------------------
 
-func _battle_page(box: Control) -> void:
-	var names: Array = []
-	var current: int = 0
+func _map_index() -> int:
 	for i in range(maps.size()):
-		names.append(maps[i]["name"])
 		if maps[i]["path"] == config.map_path:
-			current = i
-	UiKit.choice(box, "Map", names, current, _set_map)
-	var modes: Array = []
-	var picked: int = 0
+			return i
+	return 0
+
+
+func _mode_index() -> int:
 	for i in range(GameMode.LIST.size()):
-		modes.append(GameMode.LIST[i]["name"])
 		if GameMode.LIST[i]["id"] == config.mode:
-			picked = i
-	UiKit.choice(box, "Mode", modes, picked, _set_mode)
+			return i
+	return 0
+
+
+func _battle_page(box: Control) -> void:
+	# More of them side by side when mods have added many.
+	var columns: int = 3 if maps.size() <= 18 else 4
+	var across: float = (620.0 - 6.0 * float(columns - 1)) / float(columns)
+	var sheets: GridContainer = UiKit.grid(columns, 6)
+	box.add_child(sheets)
+	for i in range(maps.size()):
+		var b: Button = UiKit.item(" ", 17, _set_map.bind(i))
+		b.custom_minimum_size = Vector2(across, 58.0)
+		sheets.add_child(b)
+		map_buttons.append(b)
+		var picture: MapSketch = MapSketch.new()
+		picture.position = Vector2(4.0, 4.0)
+		picture.setup(50.0)
+		b.add_child(picture)
+		picture.show_map(maps[i]["path"], 26)
+	var ways: GridContainer = UiKit.grid(5, 6)
+	box.add_child(ways)
+	for i in range(GameMode.LIST.size()):
+		var b: Button = UiKit.item(GameMode.LIST[i]["name"], 15, _set_mode.bind(i))
+		b.custom_minimum_size = Vector2((620.0 - 24.0) / 5.0, 0.0)
+		ways.add_child(b)
+		mode_buttons.append(b)
 	about_mode = _note(box)
+	about_mode.custom_minimum_size = Vector2(620.0, 38.0)
 	var hours: Array = []
 	for h in BattleConfig.HOURS:
 		hours.append(h["name"])
@@ -322,14 +385,15 @@ func _battle_page(box: Control) -> void:
 	for w in BattleConfig.WEATHERS:
 		skies.append(w["name"])
 	UiKit.choice(box, "Weather", skies, config.weather, _set_weather)
+
+
+func _rules_page(box: Control) -> void:
 	objectives = UiKit.slider(box, "Objectives", 1, 7, 1, config.objectives, _set_objectives)
 	UiKit.slider(box, "Reinforcements each", 50, 1000, 50, config.tickets, _set_tickets)
 	UiKit.slider(box, "Time limit (minutes)", 5, 60, 5, int(config.time_limit / 60.0), _set_time)
 	UiKit.slider(box, "Wait after dying (seconds)", 0, 20, 1, int(config.respawn_delay), _set_respawn)
 	UiKit.check(box, "You cannot be hurt", config.invincible, _set_invincible)
 	_note(box).text = "Every soldier lost costs that side one reinforcement. In most modes, the side that runs out loses."
-	_set_map(current)
-	_set_mode(picked)
 
 
 func _forces_page(box: Control) -> void:
@@ -450,6 +514,9 @@ func _set_map(i: int) -> void:
 	if i >= maps.size():
 		return
 	config.map_path = maps[i]["path"]
+	for k in range(map_buttons.size()):
+		map_buttons[k].text = "             " + str(maps[k]["name"])
+		UiKit.choose(map_buttons[k], k == i)
 	map_title.text = maps[i]["name"]
 	about_map.text = maps[i]["about"]
 	if objectives != null:
@@ -459,6 +526,8 @@ func _set_map(i: int) -> void:
 
 func _set_mode(i: int) -> void:
 	config.mode = GameMode.LIST[i]["id"]
+	for k in range(mode_buttons.size()):
+		UiKit.choose(mode_buttons[k], k == i)
 	about_mode.text = GameMode.LIST[i]["about"]
 
 

@@ -10,7 +10,7 @@ const SLOTS: Array = [
 	["camos", "Finish"], ["sidearms", "Sidearm"], ["gear", "Gear"], ["grenades", "Grenades"],
 ]
 const SIDE: float = 236.0
-const MIDDLE: float = 600.0
+const MIDDLE: float = 566.0
 const RIGHT: float = 320.0
 
 var arsenal: Arsenal
@@ -36,7 +36,7 @@ func setup(guns: Arsenal) -> void:
 	var top: HBoxContainer = UiKit.line_up(4)
 	add_child(top)
 	for job in Progress.classes():
-		var tab: Button = UiKit.tab(job["name"], 19, _on_class.bind(job["id"]))
+		var tab: Button = UiKit.tab(job["name"], 26, _on_class.bind(job["id"]))
 		top.add_child(tab)
 		tabs.append(tab)
 	var rank: VBoxContainer = UiKit.column(5)
@@ -78,13 +78,13 @@ func setup(guns: Arsenal) -> void:
 	body.add_child(middle)
 	var head: HBoxContainer = UiKit.line_up(12)
 	middle.add_child(head)
-	gun_name = UiKit.title("", 28)
+	gun_name = UiKit.title("", 38)
 	head.add_child(gun_name)
 	gun_kind = UiKit.label("", 15, UiKit.MUTED)
 	gun_kind.size_flags_vertical = Control.SIZE_SHRINK_END
 	head.add_child(gun_kind)
 	var plinth: PanelContainer = PanelContainer.new()
-	plinth.add_theme_stylebox_override("panel", UiKit.box(Color(0.16, 0.20, 0.22, 0.75), 0.0, 0.0, UiKit.LINE))
+	plinth.add_theme_stylebox_override("panel", UiKit.box(Color(0.170, 0.270, 0.235), 0.0, 0.0, UiKit.LINE))
 	middle.add_child(plinth)
 	stage = GunStage.new()
 	stage.setup(Vector2(MIDDLE, 236.0))
@@ -254,7 +254,7 @@ func _card(row: Array, kit: Dictionary) -> Button:
 			if g["id"] == row[0]:
 				words = g["about"]
 		b.custom_minimum_size = Vector2((MIDDLE - 16.0) / 3.0, 122.0)
-		var note: Label = UiKit.wrapped(words, 13, 168.0)
+		var note: Label = UiKit.wrapped(words, 13, 156.0)
 		note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lines.add_child(note)
 	elif open or str(row[0]) != "":

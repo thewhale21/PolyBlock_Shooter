@@ -8,7 +8,7 @@ signal test_requested(path: String)
 
 const FOLDER: String = "my_maps"
 const PANEL: float = 380.0
-const MUTED: Color = Color(0.75, 0.78, 0.74)
+const MUTED: Color = UiKit.MUTED
 ## What can be placed: menu name, the list it goes in, and the entry with x and z still to be filled in.
 const PIECES: Array = [
 	["House, two storeys", "structures", ["house", 0, 0, 14, 10, 0]], ["House, small", "structures", ["house", 0, 0, 10, 10, 0]],

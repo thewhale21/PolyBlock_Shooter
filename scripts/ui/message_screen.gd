@@ -17,7 +17,7 @@ func setup(title: String, body: String, color: Color, actions: Array, content: C
 	center.add_child(panel)
 	var box: VBoxContainer = UiKit.column(9)
 	panel.add_child(box)
-	box.add_child(UiKit.title(title, 36, color))
+	box.add_child(UiKit.title(title, 44, color))
 	if body != "":
 		box.add_child(UiKit.label(body, 17))
 	if content != null:

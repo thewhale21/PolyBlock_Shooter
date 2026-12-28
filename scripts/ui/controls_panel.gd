@@ -4,7 +4,7 @@ extends VBoxContainer
 
 signal changed
 
-const MUTED: Color = Color(0.75, 0.78, 0.74)
+const MUTED: Color = UiKit.MUTED
 
 var waiting: String = ""
 var buttons: Dictionary = {}

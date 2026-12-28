@@ -155,8 +155,13 @@ func _tell_of_war() -> void:
 	if war == null:
 		var kept: Campaign = Campaign.new()
 		if not kept.load_file():
+			# Only to show what is waiting; nothing is saved until it is started.
+			kept.keep = false
+			kept.begin(Campaign.STANDARD)
+			menu.war = kept
 			return
 		war = kept
+	menu.war = war
 	menu.war_begun = war.battles > 0
 	if war.won_war:
 		menu.war_title = "The war is won"

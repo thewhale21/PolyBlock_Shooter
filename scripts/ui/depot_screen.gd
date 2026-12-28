@@ -41,16 +41,16 @@ func refresh() -> void:
 	var left: VBoxContainer = UiKit.column(4)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(left)
-	left.add_child(UiKit.title("Supply depot", 32))
+	left.add_child(UiKit.title("Supply depot", 42))
 	left.add_child(UiKit.wrapped("Buy vehicles and help for your army. You start with only a scout car, a truck and a landing boat. Whatever you buy turns up in every big battle from then on, and you keep it even when you lose.", 15, 720.0))
 	var purse: VBoxContainer = UiKit.column(0)
 	top.add_child(purse)
-	purse.add_child(UiKit.title("%d supplies" % war.supplies, 32, UiKit.ACCENT))
-	purse.add_child(UiKit.label("+%d every day from the %d places you hold" % [war.income(), war.held(0)], 14, UiKit.MUTED))
+	purse.add_child(UiKit.title("%d supplies" % war.supplies, 42, UiKit.ACCENT))
+	purse.add_child(UiKit.label("+%d every day from the %d %s you hold" % [war.income(), war.held(0), "place" if war.held(0) == 1 else "places"], 14, UiKit.MUTED))
 	purse.add_child(UiKit.label("+1 for every battle won", 14, UiKit.MUTED))
 	_add_enemy()
 	var next: Array = war.advice()
-	box.add_child(UiKit.heading("VEHICLES"))
+	box.add_child(UiKit.heading("Vehicles"))
 	var fleet: GridContainer = UiKit.grid(4, 8)
 	box.add_child(fleet)
 	for row in war.data["shop"]:
@@ -62,12 +62,12 @@ func refresh() -> void:
 		elif places < war.territories().size():
 			note = "Only in %d of the %d places here. " % [places, war.territories().size()]
 		fleet.add_child(_card(id, war.title_of(id), note + str(words.get(id, "")), int(row[1]), war.fleet.has(id), next, _on_buy.bind(id)))
-	box.add_child(UiKit.heading("UPGRADES"))
+	box.add_child(UiKit.heading("Upgrades"))
 	var help: GridContainer = UiKit.grid(4, 8)
 	box.add_child(help)
 	for u in war.data.get("upgrades", []):
 		help.add_child(_card(u["id"], str(u["name"]), str(u["about"]), int(u["price"]), war.perks.has(u["id"]), next, _on_perk.bind(u["id"])))
-	box.add_child(UiKit.heading("FOR YOUR NEXT ATTACK ONLY"))
+	box.add_child(UiKit.heading("For your next attack only"))
 	var last: HBoxContainer = UiKit.line_up(14)
 	box.add_child(last)
 	var full: bool = war.reserves >= Campaign.MAX_RESERVES

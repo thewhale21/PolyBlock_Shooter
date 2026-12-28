@@ -1,17 +1,17 @@
 class_name UiKit
 extends RefCounted
-## One look for every menu: colours, type, and the few kinds of control the screens are put together from.
+## One look for every menu, taken from printed maps (see MapPaper): colours, type, and the few kinds of control the screens are put together from.
 
-const INK: Color = Color(0.045, 0.058, 0.066)
-const PANEL: Color = Color(0.065, 0.082, 0.092, 0.95)
-const RAISED: Color = Color(0.125, 0.155, 0.170, 0.96)
-const HOVER: Color = Color(0.195, 0.240, 0.260, 0.98)
-const LINE: Color = Color(1.0, 1.0, 1.0, 0.09)
-const PAPER: Color = Color(0.95, 0.94, 0.88)
-const MUTED: Color = Color(0.64, 0.69, 0.68)
-const ACCENT: Color = Color(0.97, 0.67, 0.24)
-const GOOD: Color = Color(0.52, 0.87, 0.55)
-const BAD: Color = Color(0.98, 0.50, 0.40)
+const INK: Color = Color(0.043, 0.086, 0.074)
+const PANEL: Color = Color(0.066, 0.125, 0.107, 0.96)
+const RAISED: Color = Color(0.128, 0.216, 0.186, 0.97)
+const HOVER: Color = Color(0.196, 0.312, 0.268, 0.98)
+const LINE: Color = Color(0.835, 0.863, 0.745, 0.13)
+const PAPER: Color = Color(0.925, 0.935, 0.860)
+const MUTED: Color = Color(0.660, 0.730, 0.670)
+const ACCENT: Color = Color(0.965, 0.790, 0.280)
+const GOOD: Color = Color(0.560, 0.880, 0.560)
+const BAD: Color = Color(0.985, 0.540, 0.420)
 const CLEAR: Color = Color(0.0, 0.0, 0.0, 0.0)
 
 static var _plain: Font = null
@@ -28,11 +28,15 @@ static func font() -> Font:
 	return _plain
 
 
+## The bold, narrow cut for titles, places and numbers.
 static func heavy() -> Font:
 	if _heavy == null:
 		var face: FontVariation = FontVariation.new()
 		face.base_font = font()
-		face.variation_embolden = 0.55
+		# Bahnschrift has true bold and narrow cuts inside it. Other faces only get a little heavier.
+		var words: TextServer = TextServerManager.get_primary_interface()
+		face.variation_opentype = {words.name_to_tag("wght"): 700, words.name_to_tag("wdth"): 78}
+		face.variation_embolden = 0.2
 		_heavy = face
 	return _heavy
 
@@ -58,7 +62,7 @@ static func theme() -> Theme:
 		t.set_color("font_color", kind, PAPER)
 		t.set_color("font_hover_color", kind, Color.WHITE)
 		t.set_color("font_disabled_color", kind, Color(MUTED, 0.6))
-	t.set_stylebox("panel", "PopupMenu", box(Color(0.09, 0.115, 0.125, 0.99), 8.0, 8.0, LINE))
+	t.set_stylebox("panel", "PopupMenu", box(Color(0.080, 0.150, 0.128, 0.99), 8.0, 8.0, LINE))
 	t.set_stylebox("hover", "PopupMenu", box(HOVER, 6.0, 4.0))
 	t.set_color("font_color", "PopupMenu", PAPER)
 	t.set_color("font_disabled_color", "PopupMenu", Color(MUTED, 0.55))
@@ -72,11 +76,38 @@ static func theme() -> Theme:
 		t.set_stylebox(state, "CheckBox", box(CLEAR, 2.0, 4.0))
 	t.set_stylebox("focus", "CheckBox", outline(ACCENT))
 	t.set_color("font_color", "CheckBox", PAPER)
+	t.set_icon("unchecked", "CheckBox", _drawn("off"))
+	t.set_icon("checked", "CheckBox", _drawn("on"))
+	for state in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		t.set_icon(state, "HSlider", _drawn("grip"))
+	t.set_icon("arrow", "OptionButton", _drawn("arrow"))
+	t.set_constant("arrow_margin", "OptionButton", 12)
 	t.set_stylebox("scroll", "VScrollBar", box(Color(1.0, 1.0, 1.0, 0.05), 4.0, 0.0))
 	t.set_stylebox("grabber", "VScrollBar", box(Color(1.0, 1.0, 1.0, 0.25), 4.0, 0.0))
 	t.set_stylebox("grabber_highlight", "VScrollBar", box(ACCENT, 4.0, 0.0))
 	_theme = t
 	return _theme
+
+
+## The few small pictures the controls need, made here so that no files are.
+static func _drawn(kind: String) -> ImageTexture:
+	var wide: int = 12 if kind == "grip" or kind == "arrow" else 20
+	var tall: int = 8 if kind == "arrow" else 20
+	var picture: Image = Image.create_empty(wide, tall, false, Image.FORMAT_RGBA8)
+	for y in range(tall):
+		for x in range(wide):
+			var tone: Color = CLEAR
+			if kind == "grip":
+				tone = PAPER if x > 0 and x < 11 and y > 0 and y < 19 else INK
+			elif kind == "arrow":
+				tone = PAPER if absf(float(x) - 5.5) < 6.0 - float(y) else CLEAR
+			else:
+				var rim: bool = x < 2 or y < 2 or x > 17 or y > 17
+				tone = ACCENT if kind == "on" else (Color(PAPER, 0.75) if rim else INK)
+				if kind == "on" and (absf(float(y) - (float(x) + 5.0)) < 2.0 and x > 3 and x < 9 or absf(float(y) - (20.0 - float(x) * 0.95)) < 2.0 and x >= 7 and x < 17):
+					tone = INK
+			picture.set_pixel(x, y, tone)
+	return ImageTexture.create_from_image(picture)
 
 
 # --- Boxes -------------------------------------------------------------------------------
@@ -168,9 +199,9 @@ static func title(text: String, font_size: int, color: Color = PAPER) -> Label:
 	return l
 
 
-## The small heading over a group.
+## The heading over a group.
 static func heading(text: String) -> Label:
-	return title(text, 14, ACCENT)
+	return title(text, 18, ACCENT)
 
 
 static func wrapped(text: String, font_size: int, width: float, color: Color = MUTED) -> Label:
@@ -206,7 +237,7 @@ static func primary(text: String, font_size: int, action: Callable) -> Button:
 	_dress(b, box(ACCENT, 22.0, 11.0), box(ACCENT.lightened(0.18), 22.0, 11.0), box(ACCENT.darkened(0.15), 22.0, 11.0))
 	b.add_theme_font_override("font", heavy())
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(state, Color(0.09, 0.07, 0.03))
+		b.add_theme_color_override(state, MapPaper.PRINT)
 	return b
 
 
@@ -219,12 +250,46 @@ static func tab(text: String, font_size: int, action: Callable) -> Button:
 
 static func mark(b: Button, on: bool) -> void:
 	var under: Color = ACCENT if on else Color(1.0, 1.0, 1.0, 0.08)
-	var fill: Color = Color(ACCENT, 0.12) if on else CLEAR
+	var fill: Color = CLEAR
 	_dress(b, barred(fill, 16.0, 8.0, under, true), barred(Color(1.0, 1.0, 1.0, 0.07), 16.0, 8.0, under, true), barred(fill, 16.0, 8.0, ACCENT, true))
+	b.add_theme_font_override("font", heavy())
 	b.add_theme_color_override("font_color", PAPER if on else MUTED)
 
 
-## A line of a list down the side, with a bar beside the one that is chosen.
+## The big words down the side of the front page. `point` says which is open.
+static func entry(text: String, font_size: int, action: Callable) -> Button:
+	var b: Button = button(text, font_size, action)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_override("font", heavy())
+	point(b, false)
+	return b
+
+
+static func point(b: Button, on: bool) -> void:
+	var down: float = 5.0
+	# Pointing at one moves it over; the open one is a strip of map paper.
+	var over: StyleBoxFlat = box(Color(MapPaper.SHEET, 0.16), 26.0, down)
+	var open: StyleBoxFlat = box(MapPaper.SHEET, 18.0, down)
+	_dress(b, open if on else box(CLEAR, 18.0, down), open if on else over, open)
+	for state in ["font_color", "font_hover_color", "font_focus_color"]:
+		b.add_theme_color_override(state, MapPaper.PRINT if on else PAPER)
+	b.add_theme_color_override("font_pressed_color", MapPaper.PRINT)
+
+
+## Shows a panel that somebody has just asked for, with a short slide so the eye follows it.
+static func reveal(c: Control) -> void:
+	# Where it belongs, kept from the first time: it may still be sliding when it is asked for again.
+	if not c.has_meta("rest"):
+		c.set_meta("rest", c.position)
+	var rest: Vector2 = c.get_meta("rest")
+	c.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	c.position = rest + Vector2(18.0, 0.0)
+	var move: Tween = c.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	move.tween_property(c, "modulate", Color.WHITE, 0.16)
+	move.tween_property(c, "position", rest, 0.20)
+
+
+## A line of a list, with a bar beside the one that is chosen.
 static func item(text: String, font_size: int, action: Callable) -> Button:
 	var b: Button = button(text, font_size, action)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -233,6 +298,13 @@ static func item(text: String, font_size: int, action: Callable) -> Button:
 
 
 static func choose(b: Button, on: bool) -> void:
+	if b.text != "":
+		for state in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+			b.add_theme_color_override(state, MapPaper.PRINT if on else PAPER)
+		if on:
+			var strip: StyleBoxFlat = box(MapPaper.SHEET, 14.0, 7.0)
+			_dress(b, strip, strip, strip)
+			return
 	var fill: Color = Color(ACCENT, 0.15) if on else Color(1.0, 1.0, 1.0, 0.035)
 	var side: Color = ACCENT if on else CLEAR
 	_dress(b, barred(fill, 14.0, 7.0, side, false), barred(Color(1.0, 1.0, 1.0, 0.10), 14.0, 7.0, ACCENT, false), barred(fill, 14.0, 7.0, ACCENT, false))
@@ -243,7 +315,7 @@ static func choose(b: Button, on: bool) -> void:
 
 static func row(where: Control, text: String) -> HBoxContainer:
 	var line: HBoxContainer = line_up(8)
-	var name_label: Label = label(text, 15, Color(0.80, 0.83, 0.80))
+	var name_label: Label = label(text, 15, Color(0.83, 0.86, 0.79))
 	name_label.custom_minimum_size = Vector2(200.0, 0.0)
 	name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(name_label)

@@ -6,7 +6,7 @@ extends Control
 signal finished
 
 const INK: Color = Color(0.07, 0.09, 0.10, 0.78)
-const PAPER: Color = Color(0.95, 0.94, 0.88)
+const PAPER: Color = UiKit.PAPER
 const GOLD: Color = Color(0.97, 0.82, 0.42)
 
 var battle: Battle
