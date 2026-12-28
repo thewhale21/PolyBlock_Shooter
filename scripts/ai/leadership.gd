@@ -16,6 +16,8 @@ const AID_WAIT: float = 25.0
 const SMOKE_WAIT: float = 40.0
 
 var battle: Battle
+## Who gives the orders.
+var who: Soldier = null
 var squad: Squad = null
 var order: int = Order.FREE
 var anchor: Vector3 = Vector3.ZERO
@@ -30,23 +32,32 @@ var next_aid: float = 0.0
 var next_smoke: float = 0.0
 
 
-func _init(owner_battle: Battle) -> void:
+func _init(owner_battle: Battle, person: Soldier = null, own_squad: Squad = null) -> void:
 	battle = owner_battle
-	if battle.soldiers.player == null:
+	who = person
+	if who == null or own_squad == null:
 		return
-	var squads: Array[Squad] = battle.commanders[battle.config.player_team].squads
-	if squads.is_empty():
-		return
-	squad = squads[0]
-	squad.leader = battle.soldiers.player
+	squad = own_squad
+	squad.leader = who
 	for s in squad.members:
 		battle.temper.pick_style(s)
 	battle.soldiers.spawned.connect(_on_spawned)
 
 
+## Whoever led this squad has left; its commander has it back.
+func stop() -> void:
+	who = null
+	aide = null
+	if squad != null:
+		battle.soldiers.spawned.disconnect(_on_spawned)
+		squad.leader = null
+		squad.led = false
+		squad.next_order = 0.0
+
+
 func _on_spawned(s: Soldier) -> void:
 	# The squad falls in the first time the player joins the fight.
-	if s.is_player and not greeted:
+	if s == who and not greeted:
 		greeted = true
 		order = Order.FOLLOW
 		anchor = Vector3(0.0, -999.0, 0.0)
@@ -55,7 +66,7 @@ func _on_spawned(s: Soldier) -> void:
 ## Seconds until a wheel entry can be used again; zero when it is ready.
 func wait_for(kind: int) -> float:
 	if kind == Order.STRIKE:
-		return maxf(0.0, battle.gadgets.next_strike - battle.now)
+		return maxf(0.0, battle.gadgets.next_strike[who.team if who != null else 0] - battle.now)
 	if kind == Order.SMOKE:
 		return maxf(0.0, next_smoke - battle.now)
 	if kind == Order.AMMO or kind == Order.MEDIC:
@@ -64,6 +75,9 @@ func wait_for(kind: int) -> float:
 
 
 func give(kind: int, where: Vector3) -> void:
+	if battle.remote != null:
+		battle.remote.ask("order", [kind, where])
+		return
 	if wait_for(kind) > 0.0:
 		ordered.emit("Not ready for %d seconds" % int(ceilf(wait_for(kind))))
 		return
@@ -71,7 +85,7 @@ func give(kind: int, where: Vector3) -> void:
 		ordered.emit("No mortars can reach us here")
 		return
 	if kind == Order.STRIKE:
-		battle.gadgets.call_strike(battle.soldiers.player, where)
+		battle.gadgets.call_strike(who, where)
 		ordered.emit("Mortars on the way")
 		return
 	if kind == Order.AMMO or kind == Order.MEDIC:
@@ -81,6 +95,7 @@ func give(kind: int, where: Vector3) -> void:
 		_throw_smoke(where)
 		return
 	if squad == null:
+		ordered.emit("You have no squad of your own here")
 		return
 	if kind == Order.ATTACK or kind == Order.HOLD:
 		var edge: float = battle.map.half - 16.0
@@ -139,7 +154,7 @@ func _nearest_friend(to: Vector3, reach: float) -> Soldier:
 	var best: Soldier = null
 	var least: float = reach
 	for s: Soldier in battle.soldiers.near_segment(to, to, reach):
-		if not s.alive or s.is_player or s.captive or s.team != battle.config.player_team or s.vehicle != null or s.loft != null or s.airborne:
+		if not s.alive or s.is_player or s.captive or s.team != who.team or s.vehicle != null or s.loft != null or s.airborne:
 			continue
 		var gap: float = Squad.flat_distance(s.pos, to) * (0.5 if s.squad == squad else 1.0)
 		if gap < least:
@@ -149,7 +164,7 @@ func _nearest_friend(to: Vector3, reach: float) -> Soldier:
 
 
 func _ask_for_aid(kind: int) -> void:
-	var p: Soldier = battle.soldiers.player
+	var p: Soldier = who
 	aide = _nearest_friend(p.pos, 70.0)
 	if aide == null:
 		ordered.emit("Nobody is close enough to help")
@@ -164,7 +179,7 @@ func _ask_for_aid(kind: int) -> void:
 
 
 func _bring_aid() -> void:
-	var p: Soldier = battle.soldiers.player
+	var p: Soldier = who
 	if not aide.alive or not p.alive or battle.now > aide_until:
 		aide = null
 		return
@@ -197,11 +212,13 @@ func _throw_smoke(where: Vector3) -> void:
 
 
 func tick() -> void:
-	if squad == null or battle.now < next_tick:
+	if who == null or battle.now < next_tick:
 		return
 	next_tick = battle.now + 0.4
 	if aide != null:
 		_bring_aid()
+	if squad == null:
+		return
 	squad.led = order != Order.FREE
 	if not squad.led:
 		return
@@ -211,7 +228,7 @@ func tick() -> void:
 
 
 func _follow() -> void:
-	var p: Soldier = battle.soldiers.player
+	var p: Soldier = who
 	if not p.alive or (p.vehicle != null and p.vehicle.airborne()):
 		return
 	if Squad.flat_distance(p.pos, anchor) < 3.5:
@@ -235,7 +252,7 @@ func _follow() -> void:
 
 ## Followers climb into spare seats when the player stops nearby, and get out when the player does.
 func _ride_along() -> void:
-	var p: Soldier = battle.soldiers.player
+	var p: Soldier = who
 	var v: Vehicle = p.vehicle if p.alive else null
 	for s in squad.members:
 		if not s.alive or s.captive:

@@ -3,6 +3,7 @@ extends RefCounted
 ## The player's extra kit: vehicle mines, medic bags and smoke. Smoke blocks everybody's sight, the AI's included.
 
 signal smoke_started(where: Vector3)
+signal tossed(bag: Dictionary)
 signal mended(where: Vector3)
 ## A mortar shell is about to land here.
 signal incoming(where: Vector3)
@@ -33,11 +34,12 @@ var clouds: Array = []
 var mines: Array = []
 ## Mortar fire on its way: at, next, left, by.
 var strikes: Array = []
-var next_strike: float = 45.0
-## Planted sensors: pos, until, next.
+## When each side can call mortars again.
+var next_strike: Array = [45.0, 45.0]
+## Planted sensors: pos, until, next, by.
 var sensors: Array = []
-## Where the player can come back, or null.
-var beacon: Variant = null
+## Where each player can come back, by the id of their soldier.
+var beacons: Dictionary = {}
 ## Medic and ammo bags thrown on the ground: kind, pos, vel, landed, until, next, by, thanked.
 var bags: Array = []
 var _next_beacon: float = 0.0
@@ -64,20 +66,29 @@ static func gear_name(id: String) -> String:
 func _watch() -> void:
 	while not sensors.is_empty() and battle.now > sensors[0]["until"]:
 		sensors.pop_front()
-	var team: int = battle.config.player_team
 	for k in sensors:
 		if battle.now < k["next"]:
 			continue
 		k["next"] = battle.now + 2.0
+		var team: int = k["by"].team
 		for s: Soldier in battle.soldiers.near_segment(k["pos"], k["pos"], SENSOR_RADIUS):
 			if s.alive and s.team != team and (s.moving() or battle.now - s.last_fired < 2.0) and Squad.flat_distance(s.pos, k["pos"]) < SENSOR_RADIUS:
 				s.marked_until = maxf(s.marked_until, battle.now + 2.6)
-				s.marked_by_player = true
-	if beacon != null and battle.now > _next_beacon:
+				s.marked_by = k["by"]
+	if not beacons.is_empty() and battle.now > _next_beacon:
 		_next_beacon = battle.now + 1.0
-		if battle.soldiers.enemy_within(team, beacon, 5.0):
-			beacon = null
-			battle.leadership.ordered.emit("Spawn beacon lost")
+		for id in beacons.keys():
+			var whose: Soldier = battle.soldiers.all[id]
+			if not whose.is_player:
+				beacons.erase(id)
+			elif battle.soldiers.enemy_within(whose.team, beacons[id], 5.0):
+				beacons.erase(id)
+				battle.tell(whose, "Spawn beacon lost")
+
+
+## Where this player's own beacon stands, or null.
+func beacon_of(s: Soldier) -> Variant:
+	return beacons.get(s.id, null)
 
 
 func tick(dt: float) -> void:
@@ -106,6 +117,7 @@ func _throw_bag(s: Soldier) -> void:
 
 func toss_bag(s: Soldier, kind: String, push: Vector3) -> void:
 	bags.append({"kind": kind, "pos": s.eye(), "vel": push, "landed": false, "until": battle.now + BAG_LIFE, "next": 0.0, "by": s, "thanked": []})
+	tossed.emit(bags[bags.size() - 1])
 	if bags.size() > MAX_BAGS:
 		bags.pop_front()
 
@@ -169,13 +181,15 @@ func _serve(bag: Dictionary) -> void:
 		used = used or helped
 		if helped and s != by and not bag["thanked"].has(s.id):
 			bag["thanked"].append(s.id)
-			battle.tally.helped(by, "Friend healed" if bag["kind"] == "medic" else "Friend resupplied")
+			var seat: Seat = battle.seat_of(by)
+			if seat != null:
+				seat.tally.helped(by, "Friend healed" if bag["kind"] == "medic" else "Friend resupplied")
 	if used:
 		mended.emit(at)
 
 
 func call_strike(by: Soldier, where: Vector3) -> void:
-	next_strike = battle.now + STRIKE_WAIT * (0.5 if battle.config.perks.has("mortars") else 1.0)
+	next_strike[by.team] = battle.now + STRIKE_WAIT * (0.5 if battle.config.perks.has("mortars") else 1.0)
 	strikes.append({"at": where, "next": battle.now + 3.5, "left": int(float(STRIKE_SHELLS) * (1.5 if battle.config.perks.has("shells") else 1.0)), "by": by, "falling": null})
 
 
@@ -222,9 +236,8 @@ func lob_smoke(by: Soldier, where: Vector3) -> bool:
 	if gap > 48.0:
 		return false
 	var speed: float = sqrt(14.0 * gap * gap / maxf(gap + from.y - where.y, 4.0))
-	battle.projectiles.throw_grenade(by, from, (flat.normalized() + Vector3.UP).normalized() * speed, true)
 	# Long enough to land before it starts to burn.
-	battle.projectiles.live[battle.projectiles.live.size() - 1].life = gap / (speed * 0.707) + 0.35
+	battle.projectiles.throw_grenade(by, from, (flat.normalized() + Vector3.UP).normalized() * speed, true, gap / (speed * 0.707) + 0.35)
 	return true
 
 
@@ -250,16 +263,30 @@ func _worn_vehicle(s: Soldier) -> Vehicle:
 	return null
 
 
+## Whether what this soldier carries can be used where they stand.
+func fits(s: Soldier) -> bool:
+	if s.gear == "medic" or s.gear == "ammo":
+		return true
+	if s.gear == "repair":
+		return _worn_vehicle(s) != null
+	var spot: Vector3 = s.pos + s.facing() * (0.9 if s.gear == "mines" else 0.8)
+	if s.pos.y - battle.map.height_at(s.pos.x, s.pos.z) > 0.6 or battle.map.is_water(spot.x, spot.z):
+		return false
+	return s.gear == "mines" or (s.gear == "sensor" or s.gear == "beacon") and not battle.map.nav.is_blocked(spot.x, spot.z)
+
+
 ## Uses one item of the soldier's gear. Returns false when it cannot be used here.
 func use(s: Soldier) -> bool:
 	if s.gear_left <= 0:
 		return false
+	if battle.remote != null:
+		return battle.remote.use_gear(s)
 	if s.gear == "medic" or s.gear == "ammo":
 		_throw_bag(s)
 	elif s.gear == "mines":
-		var where: Vector3 = s.pos + s.facing() * 0.9
-		if s.pos.y - battle.map.height_at(s.pos.x, s.pos.z) > 0.6 or battle.map.is_water(where.x, where.z):
+		if not fits(s):
 			return false
+		var where: Vector3 = s.pos + s.facing() * 0.9
 		mines.append({"pos": battle.map.ground(where.x, where.z), "owner": s, "armed": battle.now + 1.5})
 		if mines.size() > MAX_MINES:
 			mines.pop_front()
@@ -269,16 +296,16 @@ func use(s: Soldier) -> bool:
 			return false
 		worn.health = minf(worn.def.health, worn.health + worn.def.health * (0.5 if s.calling == "engineer" else 0.34))
 		if s.is_player:
-			battle.tally.add(40, worn.def.title + " repaired")
+			battle.seat_of(s).tally.add(40, worn.def.title + " repaired")
 		mended.emit(worn.center())
 	elif s.gear == "sensor" or s.gear == "beacon":
-		var spot: Vector3 = s.pos + s.facing() * 0.8
-		if s.pos.y - battle.map.height_at(s.pos.x, s.pos.z) > 0.6 or battle.map.is_water(spot.x, spot.z) or battle.map.nav.is_blocked(spot.x, spot.z):
+		if not fits(s):
 			return false
+		var spot: Vector3 = s.pos + s.facing() * 0.8
 		if s.gear == "sensor":
-			sensors.append({"pos": battle.map.ground(spot.x, spot.z), "until": battle.now + SENSOR_LIFE, "next": battle.now + 0.5})
+			sensors.append({"pos": battle.map.ground(spot.x, spot.z), "until": battle.now + SENSOR_LIFE, "next": battle.now + 0.5, "by": s})
 		else:
-			beacon = battle.map.ground(spot.x, spot.z)
+			beacons[s.id] = battle.map.ground(spot.x, spot.z)
 	else:
 		return false
 	s.gear_left -= 1

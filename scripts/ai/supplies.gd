@@ -28,7 +28,7 @@ func _init(owner_battle: Battle) -> void:
 
 
 func _on_killed(victim: Soldier, _killer: Soldier, _label: String, _headshot: bool, _shove: Vector3) -> void:
-	if battle.soldiers.player == null or victim.is_player or victim.sheltered or Squad.flat_distance(victim.pos, battle.focus) > 150.0:
+	if battle.remote != null or battle.seats.is_empty() or victim.is_player or victim.sheltered or not battle.near_focus(victim.pos, 150.0):
 		return
 	if battle.map.is_water(victim.pos.x, victim.pos.z):
 		return
@@ -51,8 +51,12 @@ func tick() -> void:
 func _pick_up() -> void:
 	while not pouches.is_empty() and battle.now > pouches[0]["until"]:
 		pouches.pop_front()
-	var p: Soldier = battle.soldiers.player
-	if p == null or not p.alive or p.vehicle != null:
+	for seat in battle.seats:
+		_pick_up_for(seat.soldier)
+
+
+func _pick_up_for(p: Soldier) -> void:
+	if not p.alive or p.vehicle != null:
 		return
 	for i in range(pouches.size() - 1, -1, -1):
 		if p.pos.distance_to(pouches[i]["pos"]) > POUCH_REACH:
@@ -66,7 +70,7 @@ func _pick_up() -> void:
 		if took:
 			pouches.remove_at(i)
 			picked_up += 1
-			battle.leadership.ordered.emit("Ammunition picked up")
+			battle.tell(p, "Ammunition picked up")
 			return
 
 
@@ -94,8 +98,10 @@ func _look(team: int, kind: String) -> void:
 			out += 1
 	if out >= MOST_BAGS:
 		return
-	var p: Soldier = battle.soldiers.player
-	if p != null and p.team == team and needs(p, kind) and not _covered(team, kind, p.pos):
+	for seat in battle.seats:
+		var p: Soldier = seat.soldier
+		if p.team != team or not needs(p, kind) or _covered(team, kind, p.pos):
+			continue
 		var best: Soldier = null
 		var least: float = PLAYER_NEAR
 		for s in battle.soldiers.all:
@@ -106,7 +112,7 @@ func _look(team: int, kind: String) -> void:
 					best = s
 		if best != null:
 			_give(best, kind, p.pos)
-			battle.leadership.ordered.emit("%s threw you %s" % [best.title(), "a medic bag" if kind == "medic" else "an ammo bag"])
+			battle.tell(p, "%s threw you %s" % [best.title(), "a medic bag" if kind == "medic" else "an ammo bag"])
 			return
 	for s in battle.soldiers.all:
 		if s.team != team or not _can_give(s, kind) or _covered(team, kind, s.pos):

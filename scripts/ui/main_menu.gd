@@ -4,12 +4,17 @@ extends Control
 ## Fills in a BattleConfig and hands it over.
 
 signal start_requested(config: BattleConfig)
+## The same battle, but with a lobby first.
+signal friends_requested(config: BattleConfig)
 signal quit_requested
 signal campaign_requested
 signal editor_requested
 signal settings_changed
 signal tune_requested
 signal training_requested
+signal host_requested(server_name: String, port: int, password: String, open_router: bool)
+signal join_requested(address: String, port: int, password: String)
+signal lobby_requested
 
 const MUTED: Color = UiKit.MUTED
 const RAIL: float = 290.0
@@ -41,6 +46,9 @@ var war_title: String = "The war for the valley"
 var war_note: String = "Five chapters and sixty battles, with a story told as you go."
 var war_begun: bool = false
 var fought: bool = false
+## Connected to a server: only what makes sense there is offered. `leads` is whether this player chooses the battles.
+var online: bool = false
+var leads: bool = false
 ## The style sliders, so that a preset can move them.
 var shares: Array[HSlider] = []
 var presets: OptionButton
@@ -77,11 +85,17 @@ func _build() -> void:
 	var air: Control = Control.new()
 	air.custom_minimum_size = Vector2(0.0, 22.0)
 	side.add_child(air)
-	for entry in [["Home", _show_view.bind("home")], ["Campaign", _on_campaign], ["Single battle", _show_view.bind("battle")], ["Loadout", _show_view.bind("loadout")], ["Training", _on_training], ["Map editor", _on_editor], ["Settings", _show_view.bind("settings")], ["Controls", _show_view.bind("controls")]]:
+	var entries: Array = [["Home", _show_view.bind("home")], ["Campaign", _on_campaign], ["Single battle", _show_view.bind("battle")], ["Play with friends", _show_view.bind("friends")], ["Loadout", _show_view.bind("loadout")], ["Training", _on_training], ["Map editor", _on_editor], ["Settings", _show_view.bind("settings")], ["Controls", _show_view.bind("controls")]]
+	if online:
+		entries = [["Back to the lobby", _on_lobby]]
+		if leads:
+			entries.append_array([["Campaign", _on_campaign], ["Single battle", _show_view.bind("battle")]])
+		entries.append_array([["Loadout", _show_view.bind("loadout")], ["Settings", _show_view.bind("settings")], ["Controls", _show_view.bind("controls")]])
+	for entry in entries:
 		var b: Button = UiKit.item(entry[0], 21, entry[1])
 		b.custom_minimum_size = Vector2(RAIL - 52.0, 50.0)
 		side.add_child(b)
-		nav[{"Single battle": "battle"}.get(entry[0], str(entry[0]).to_lower())] = b
+		nav[{"Single battle": "battle", "Play with friends": "friends"}.get(entry[0], str(entry[0]).to_lower())] = b
 	var gap: Control = Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(gap)
@@ -89,6 +103,7 @@ func _build() -> void:
 	_home_view()
 	_battle_view()
 	_loadout_view()
+	_friends_view()
 	_options_page(_view("settings", "Settings"))
 	_controls_page(_view("controls", "Controls"))
 	_show_view(view)
@@ -208,6 +223,27 @@ func _loadout_view() -> void:
 	loadout.changed.connect(_on_kit)
 
 
+func _friends_view() -> void:
+	var box: VBoxContainer = _view("friends", "Play with friends")
+	var panel: OnlinePanel = OnlinePanel.new()
+	box.add_child(panel)
+	panel.setup()
+	panel.host_requested.connect(_on_host)
+	panel.join_requested.connect(_on_join)
+
+
+func _on_host(server_name: String, port: int, password: String, open_router: bool) -> void:
+	host_requested.emit(server_name, port, password, open_router)
+
+
+func _on_join(address: String, port: int, password: String) -> void:
+	join_requested.emit(address, port, password)
+
+
+func _on_lobby() -> void:
+	lobby_requested.emit()
+
+
 func _on_kit() -> void:
 	Progress.save_file()
 
@@ -245,8 +281,14 @@ func _battle_view() -> void:
 	right.add_child(map_title)
 	about_map = UiKit.wrapped("", 14, 360.0)
 	right.add_child(about_map)
-	var start: Button = UiKit.primary("Start battle", 24, _on_start)
-	right.add_child(start)
+	if online:
+		right.add_child(UiKit.primary("Choose this battle", 24, _on_friends))
+	else:
+		var ways: HBoxContainer = UiKit.line_up(10)
+		right.add_child(ways)
+		for b in [UiKit.primary("Play alone", 21, _on_start), UiKit.button("Play with friends", 19, _on_friends)]:
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			ways.add_child(b)
 	_battle_page(pages[0])
 	_forces_page(pages[1])
 	_ai_page(pages[2])
@@ -520,6 +562,10 @@ func _on_load() -> void:
 
 func _on_start() -> void:
 	start_requested.emit(config)
+
+
+func _on_friends() -> void:
+	friends_requested.emit(config)
 
 
 func _on_training() -> void:

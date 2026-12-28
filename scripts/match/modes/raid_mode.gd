@@ -49,7 +49,9 @@ var waves: Array = []
 var help: Array = []
 var help_at: float = -1.0
 var deployed: bool = false
-var helped: bool = false
+## Who has been in before, and who was brought round by a friend and so loses no life by it, by soldier id.
+var arrived: Dictionary = {}
+var helped: Dictionary = {}
 var fell_at: float = -100.0
 var last_seen: Vector3 = Vector3.ZERO
 var last_seen_at: float = -100.0
@@ -86,7 +88,7 @@ func setup() -> void:
 		rules.points.append(p)
 		var step: Dictionary = {"kind": str(entry["kind"]), "name": str(entry["name"]), "prop": str(entry.get("prop", "")), "stage": int(entry.get("stage", 0)), "point": p,
 			"done": false, "work": 0.0, "fuse": -1.0, "blasts": 0, "turn": int(entry.get("turn", 0)), "ride_kind": str(entry.get("ride", "")), "post": int(entry.get("post", 0)),
-			"secs": float(entry.get("secs", 60.0)), "waves": int(entry.get("waves", 0)), "say": entry.get("say", []), "who": null, "ride": null, "begun": false}
+			"secs": float(entry.get("secs", 60.0)), "waves": int(entry.get("waves", 0)), "say": entry.get("say", []), "who": null, "ride": null, "by": null, "begun": false}
 		steps.append(step)
 		if SIZES.has(step["prop"]):
 			var span: Vector2 = size_of(step)
@@ -147,11 +149,11 @@ func begin() -> void:
 	battle.soldiers.spawned.connect(_on_spawned)
 	battle.projectiles.exploded.connect(_on_exploded)
 	battle.vehicles.destroyed.connect(_on_destroyed)
-	battle.rescue.player_revived.connect(_on_helped)
+	battle.rescue.helped_up.connect(_on_helped)
+	# They wait where they are until the player is there to follow.
 	if battle.leadership.squad != null:
-		# They wait where they are until the player is there to follow.
 		battle.leadership.order = Leadership.Order.HOLD
-		battle.leadership.squad.led = true
+	battle.commanders[_us].squads[0].led = true
 	_open_stage()
 
 
@@ -476,7 +478,6 @@ func watch() -> void:
 	_find_bodies()
 	_speak()
 	_move_enemy()
-	var p: Soldier = battle.soldiers.player
 	for step in steps:
 		if not is_open(step):
 			continue
@@ -486,15 +487,37 @@ func watch() -> void:
 			_go_off(step)
 		elif step["kind"] == "hold":
 			_hold(step)
-		elif step["kind"] == "leave" and p != null and p.alive and Squad.flat_distance(p.pos, step["point"].pos) < step["point"].radius:
+		elif step["kind"] == "leave" and _everybody_at(step["point"]):
 			_complete(step)
 		if rules.over:
 			return
 	_send_waves()
-	if p != null and deployed and not p.alive and lives <= 0 and battle.now > fell_at + 3.0:
-		var down: Dictionary = battle.rescue.entry_of(p)
-		if down.is_empty() or down["medic"] == null and battle.now > fell_at + 8.0:
-			rules.finish(1 - _us, "You fell, and nobody was left to go on")
+	if deployed and lives <= 0 and battle.now > fell_at + 3.0 and _nobody_left():
+		rules.finish(1 - _us, "You fell, and nobody was left to go on")
+
+
+## Whether every person still standing has reached a place.
+func _everybody_at(p: CapturePoint) -> bool:
+	var there: int = 0
+	for seat in rules.battle.seats:
+		if not seat.soldier.alive:
+			continue
+		if Squad.flat_distance(seat.soldier.pos, p.pos) >= p.radius:
+			return false
+		there += 1
+	return there > 0
+
+
+## Every person is down, and no medic is on the way to any of them.
+func _nobody_left() -> bool:
+	var battle: Battle = rules.battle
+	for seat in battle.seats:
+		if seat.soldier.alive:
+			return false
+		var down: Dictionary = battle.rescue.entry_of(seat.soldier)
+		if not down.is_empty() and (down["medic"] != null or battle.now <= fell_at + 8.0):
+			return false
+	return true
 
 
 func _hold(step: Dictionary) -> void:
@@ -552,13 +575,18 @@ func task_share(step: Dictionary) -> float:
 
 
 ## The use key is held beside a target. Letting go starts it over. True once it is done.
-func toil(step: Dictionary, dt: float) -> bool:
+func toil(step: Dictionary, dt: float, who: Soldier = null) -> bool:
+	if rules.battle.remote != null:
+		# The server says when it is done; this keeps the bar moving meanwhile.
+		step["work"] = minf(float(step["work"]) + dt, float(WORK[step["kind"]]) - 0.01)
+		return false
 	step["work"] += dt
 	if float(step["work"]) < float(WORK[step["kind"]]):
 		return false
 	step["work"] = 0.0
 	if step["kind"] == "blow":
 		step["fuse"] = rules.battle.now + FUSE
+		step["by"] = who if who != null else rules.battle.soldiers.player
 		stepped.emit(step)
 		rules.announced.emit("Charge set. Get clear", _us)
 	else:
@@ -578,9 +606,9 @@ func _go_off(step: Dictionary) -> void:
 	step["fuse"] = -1.0
 	var ride: Variant = step["ride"]
 	_complete(step)
-	battle.projectiles.explode(at + Vector3(0.0, 0.8, 0.0), 9.0, 240.0, battle.soldiers.player, "Demolition", 500.0)
+	battle.projectiles.explode(at + Vector3(0.0, 0.8, 0.0), 9.0, 240.0, step["by"], "Demolition", 500.0)
 	if ride != null and ride.alive:
-		battle.vehicles.hurt(ride, 99999.0, battle.soldiers.player, "Demolition", Vector3.ZERO)
+		battle.vehicles.hurt(ride, 99999.0, step["by"], "Demolition", Vector3.ZERO)
 
 
 ## Rockets and grenades do as well as a charge, with enough of them.
@@ -621,7 +649,7 @@ func _complete(step: Dictionary) -> void:
 		s.captive = false
 		s.crouching = false
 		s.next_think = battle.now
-	battle.tally.add(250, order_of(step))
+	battle.reward(_us, 250, order_of(step))
 	stepped.emit(step)
 	if step["kind"] == "leave":
 		rules.finish(_us, "Every target was dealt with and the squad got away")
@@ -665,8 +693,8 @@ func _on_killed(victim: Soldier, _killer: Soldier, _label: String, _headshot: bo
 			return
 
 
-func _on_helped(_where: Vector3) -> void:
-	helped = true
+func _on_helped(s: Soldier, _where: Vector3) -> void:
+	helped[s.id] = true
 
 
 ## Coming back costs a life, and brings everybody who has fallen back too.
@@ -676,12 +704,19 @@ func _on_spawned(s: Soldier) -> void:
 	if not deployed:
 		deployed = true
 		_say(raid.get("opening", []), 3.0)
+	if not arrived.has(s.id):
+		arrived[s.id] = true
 		return
-	if helped:
-		helped = false
+	if helped.has(s.id):
+		helped.erase(s.id)
 		return
 	lives -= 1
-	for mate in rules.battle.leadership.squad.members:
+	for other in rules.battle.seats:
+		# Friends who were out of the fight can come back on the same life.
+		if not other.soldier.alive and other.soldier != s:
+			arrived.erase(other.soldier.id)
+			other.soldier.respawn_at = rules.battle.now
+	for mate in rules.battle.commanders[_us].squads[0].members:
 		if not mate.alive:
 			_place(mate, rules.battle.soldiers.scatter_spawn(s.pos))
 
@@ -693,6 +728,10 @@ func deploy_note() -> String:
 	if lives <= 0:
 		return "No lives left. Only a medic can save this."
 	return "Click a place to come back. It costs a life, and the whole squad regroups there. Lives left: %d" % lives
+
+
+func shared() -> Array:
+	return ["stage", "lives", "alert", "alert_at", "last_seen_at", "noticed", "deployed", "first_quiet", "losses"]
 
 
 # --- What the other systems ask ------------------------------------------------------------

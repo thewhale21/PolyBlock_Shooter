@@ -94,6 +94,38 @@ static func pick(id: String, key: String, value: Variant) -> void:
 	picks[id][key] = value
 
 
+## Arms a soldier with what was chosen on the loadout screen. On a server the choice comes from somebody else's PC, so
+## anything unknown is replaced by the class's first choice.
+static func arm(battle: Battle, s: Soldier, wanted: Dictionary) -> void:
+	var id: String = info(str(wanted.get("class", "")))["id"]
+	var kit_: Dictionary = {"class": id, "smoke": wanted.get("smoke", false) == true}
+	for key in KEYS:
+		var rows: Array = options(id, key)
+		kit_[key] = rows[0][0]
+		for row in rows:
+			if row[0] == str(wanted.get(key, "")):
+				kit_[key] = row[0]
+	var job: Dictionary = info(id)
+	var ids: Array = [kit_["guns"], kit_["sidearms"]]
+	if job["launcher"]:
+		ids.append("launcher")
+	battle.soldiers.give_kit(s, ids, int(job["frags"]))
+	var main_gun: WeaponDef = battle.arsenal.weapons[kit_["guns"]].fitted(kit_)
+	if id == "assault":
+		main_gun.reserve = int(float(main_gun.reserve) * 1.5)
+	s.weapons[0] = WeaponState.new(main_gun)
+	s.calling = id
+	s.gear = kit_["gear"]
+	s.gear_left = carried(s.gear)
+
+
+## How much of a piece of gear is carried.
+static func carried(gear: String) -> int:
+	if gear == "launcher":
+		return 0
+	return 1 if gear == "beacon" else 3
+
+
 ## Adds experience and returns a line for every level gained.
 static func earn(id: String, points: int, arsenal: Arsenal) -> Array:
 	var before: int = level(id)

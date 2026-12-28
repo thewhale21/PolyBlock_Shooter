@@ -21,14 +21,36 @@ var photo: PhotoMode
 ## Set while playing a map from the editor, so the pause menu can go back there.
 var testing_map: bool = false
 var orbit: float = 0.0
+## The battle's sounds, for whoever joins it.
+var speakers: Sound
 var pacer: Pacer
 var tuning: bool = false
 var training: Training
 var music: Music
+## The connection to a server while playing with friends, or null.
+var online: GameClient = null
+var lobby: LobbyScreen
+## Whether the battle on the server comes from this player's own campaign.
+var leading_war: bool = false
+var asked_kit: Dictionary = {}
+## What has been chosen to fight with friends but not started: title, about, and either a setup or a place in the campaign.
+var pending: Dictionary = {}
+## Waiting for the first word from a server.
+var joining: bool = false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	var serving: Dictionary = GameServer.wanted()
+	if not serving.is_empty():
+		# This copy of the game is a server: no menus, no picture, no player.
+		set_process(false)
+		set_process_input(false)
+		set_process_unhandled_input(false)
+		var server: GameServer = GameServer.new()
+		add_child(server)
+		server.run(serving["file"])
+		return
 	Settings.load_file()
 	Progress.load_file()
 	Controls.register()
@@ -69,9 +91,11 @@ func show_campaign() -> void:
 	_build_backdrop()
 	war_screen = CampaignScreen.new()
 	layer.add_child(war_screen)
+	war_screen.online = online != null
 	war_screen.setup(war)
-	war_screen.fight_requested.connect(start_battle)
-	war_screen.closed.connect(show_menu)
+	war_screen.fight_requested.connect(_on_war_battle)
+	war_screen.friends_requested.connect(_on_war_friends)
+	war_screen.closed.connect(show_menu if online == null else _show_lobby.bind(""))
 	war_screen.war_chosen.connect(_on_war_chosen)
 
 
@@ -100,7 +124,7 @@ func _on_test_map(path: String) -> void:
 	testing_map = true
 
 
-func show_menu() -> void:
+func show_menu(page: String = "home") -> void:
 	testing_map = false
 	_leave_battle()
 	_build_backdrop()
@@ -108,6 +132,9 @@ func show_menu() -> void:
 	if last_config != null and last_config.fleets.is_empty():
 		menu.config = last_config
 	menu.fought = last_config != null
+	menu.view = page
+	menu.online = online != null
+	menu.leads = online != null and online.leads()
 	_tell_of_war()
 	menu.start_requested.connect(start_battle)
 	menu.campaign_requested.connect(show_campaign)
@@ -116,6 +143,10 @@ func show_menu() -> void:
 	menu.settings_changed.connect(_on_settings_changed)
 	menu.tune_requested.connect(_tune)
 	menu.training_requested.connect(start_training)
+	menu.host_requested.connect(_on_host)
+	menu.join_requested.connect(_on_join)
+	menu.friends_requested.connect(_on_battle_friends)
+	menu.lobby_requested.connect(_show_lobby.bind(""))
 	layer.add_child(menu)
 
 
@@ -133,6 +164,10 @@ func _tell_of_war() -> void:
 		return
 	menu.war_title = "Chapter %d: %s" % [war.front + 1, war.here()["name"]]
 	menu.war_note = "Day %d. %d of %d places held. %s difficulty." % [war.turn, war.held(0), war.territories().size(), Campaign.LEVELS[war.difficulty]["name"]]
+	var step: Dictionary = war.next_step()
+	if not step.is_empty() and not war.plan().is_empty():
+		menu.war_note += " Next: %s%s." % [{"mission": "the squad mission ", "battle": "take ", "defence": "defend "}[step["kind"]], step["name"]]
+		return
 	if war.threatened == "" and war.mission_ready(war.next_mission()):
 		menu.war_note += " Next: %s, a squad mission." % war.next_mission()["name"]
 		return
@@ -238,13 +273,234 @@ func _on_trained() -> void:
 
 func start_battle(config: BattleConfig) -> void:
 	get_tree().paused = false
+	if online != null:
+		if config.fleets.is_empty():
+			last_config = config
+			leading_war = false
+		online.start(config)
+		_show_message("Starting", "The server is setting up the battle.", Color.WHITE, [["Back", _close_message]])
+		return
 	last_config = config
 	_build_battle(config)
 
 
+# --- Playing with friends ---------------------------------------------------------------------
+
+func _on_war_battle(config: BattleConfig) -> void:
+	leading_war = true
+	start_battle(config)
+
+
+## A place or a mission from the campaign, to be fought together.
+func _on_war_friends(title: String, about: String, id: String, mission: bool) -> void:
+	_plan({"title": title, "about": about, "id": id, "mission": mission, "together": true})
+
+
+func _on_battle_friends(config: BattleConfig) -> void:
+	if config.mode == "sandbox":
+		_show_message("Not with friends", "Sandbox can only be played alone. Pick another mode.", Color.WHITE, [["Close", _close_message]])
+		return
+	var where: String = ""
+	for m in DataLoader.maps():
+		if m["path"] == config.map_path:
+			where = str(m["name"])
+	var how: String = config.mode
+	for m in GameMode.LIST:
+		if m["id"] == config.mode:
+			how = str(m["name"])
+	_plan({"title": "%s, %s" % [where, how], "about": "%d against %d" % [int(config.soldiers[0]), int(config.soldiers[1])], "config": config, "together": false})
+
+
+## Puts a battle up in the lobby, opening one first if there is none. It starts when whoever chose it says so.
+func _plan(what: Dictionary) -> void:
+	pending = what
+	if online != null:
+		_show_lobby("")
+		return
+	var called: String = Settings.host_name if Settings.host_name != "" else "%s's game" % Settings.player_name
+	_on_host(called, Settings.host_port, Settings.host_word, Settings.open_router)
+
+
+## Everybody is here: the battle in the lobby begins.
+func _start_pending() -> void:
+	var what: Dictionary = pending
+	if what.is_empty():
+		return
+	if what.has("config"):
+		start_battle(what["config"])
+	else:
+		# Made only now, because the campaign counts a battle as begun from here.
+		_on_war_battle(war.mission_config(what["id"]) if what["mission"] else war.config_for(what["id"]))
+
+
+## The same mission once more. With friends that goes by way of the lobby, so nobody is dragged along unasked.
+func _try_mission(id: String) -> void:
+	if online == null:
+		start_battle(war.mission_config(id))
+		return
+	for m in war.missions():
+		if m["id"] == id:
+			_on_war_friends(str(m["name"]), str(m["goal"]), id, true)
+
+
+## Never mind: back to where the battle was chosen.
+func _cancel_joining() -> void:
+	var from_war: bool = pending.has("id")
+	_drop_online()
+	if from_war:
+		show_campaign()
+	else:
+		show_menu()
+
+
+func _connect_online() -> void:
+	joining = true
+	online = GameClient.new()
+	add_child(online)
+	online.changed.connect(_on_online_changed)
+	online.battle_called.connect(_on_battle_called)
+	online.battle_ended.connect(_on_battle_ended)
+	online.lost.connect(_on_lost)
+	online.sorry.connect(_on_sorry)
+
+
+func _on_host(server_name: String, port: int, password: String, open_router: bool) -> void:
+	_connect_online()
+	if not online.host(server_name, port, password, open_router):
+		_on_lost("The server could not be started.")
+		return
+	online.join(Link.new(), "127.0.0.1", port, password, Settings.player_name)
+	_show_message("Starting your game", "This takes a few seconds.", Color.WHITE, [["Cancel", _cancel_joining]])
+
+
+func _on_join(address: String, port: int, password: String) -> void:
+	pending = {}
+	_connect_online()
+	online.join(Link.new(), address, port, password, Settings.player_name)
+	_show_message("Joining", "Looking for a game at %s." % address, Color.WHITE, [["Cancel", _leave_online]])
+
+
+## The first news from the server brings up the lobby.
+func _on_online_changed() -> void:
+	if joining and online.inside and not online.lobby.is_empty():
+		joining = false
+		if not bool(online.lobby["playing"]):
+			_show_lobby("")
+
+
+func _show_lobby(note: String) -> void:
+	_leave_battle()
+	if online == null:
+		show_menu()
+		return
+	_build_backdrop()
+	lobby = LobbyScreen.new()
+	layer.add_child(lobby)
+	lobby.setup(online, note, last_config != null and last_config.mode != "sandbox")
+	lobby.battle_wanted.connect(show_menu.bind("battle"))
+	lobby.loadout_wanted.connect(show_menu.bind("loadout"))
+	lobby.campaign_wanted.connect(show_campaign)
+	lobby.again_wanted.connect(_fight_again)
+	lobby.start_wanted.connect(_start_pending)
+	if online.leads():
+		online.say("plan", [pending["title"], pending["about"], pending["together"]] if not pending.is_empty() else [])
+	lobby.leave_wanted.connect(_leave_online)
+
+
+func _fight_again() -> void:
+	_on_battle_friends(last_config)
+
+
+func _leave_online() -> void:
+	_drop_online()
+	show_menu()
+
+
+func _drop_online() -> void:
+	if online == null:
+		return
+	_leave_battle()
+	online.leave()
+	online.queue_free()
+	online = null
+	leading_war = false
+	joining = false
+	pending = {}
+
+
+func _on_lost(why: String) -> void:
+	_drop_online()
+	show_menu("friends")
+	_show_message("Not connected", why, Color.WHITE, [["Close", _close_message]])
+
+
+func _on_sorry(what: String) -> void:
+	_show_message("That did not work", what, Color.WHITE, [["Close", _close_message]])
+
+
+## The server has a battle for us. The same one is set up here, and then the server gives the player a place in it.
+func _on_battle_called(config: BattleConfig, mirror: Mirror) -> void:
+	joining = false
+	pending = {}
+	_build_battle(config, mirror)
+	mirror.seated.connect(_on_seated.bind(mirror))
+	mirror.came_in.connect(_on_came_in)
+	mirror.brought_round.connect(_on_revived)
+	mirror.turned_away.connect(_on_turned_away)
+	_show_message("Joining the battle", str(config.briefing[0]) if config.briefing.size() == 2 else battle.map.title, Color.WHITE, [["Leave", _leave_online]])
+	online.loaded(battle)
+
+
+func _on_seated(mirror: Mirror) -> void:
+	_close_message()
+	_add_player()
+	mirror.player = player
+
+
+func _on_turned_away(why: String) -> void:
+	battle.leadership.ordered.emit(why)
+
+
+## The server has let the player in where they asked.
+func _on_came_in(where: Vector3, ride: Vehicle, seat: int) -> void:
+	if player == null:
+		return
+	death_cam.running = false
+	deploy.visible = false
+	player.loadout = asked_kit
+	player.deploy(where, asked_kit["guns"])
+	if ride != null:
+		player.board(ride, seat)
+	if message == null:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _ask_in(where: Vector3, ride: int, seat: int) -> void:
+	asked_kit = Progress.kit(Progress.current)
+	battle.remote.ask("deploy", [where, asked_kit, ride, seat])
+
+
+## The server has put the battle away. Anybody still reading how it went can finish.
+func _on_battle_ended(why: String) -> void:
+	if battle == null or battle.remote == null:
+		return
+	if battle.rules.over and message != null and why == "":
+		return
+	_show_lobby(why)
+
+
+## Whether this battle counts in this player's campaign. A friend's battle does not.
+func _is_war() -> bool:
+	return war != null and (battle == null or battle.remote == null or leading_war)
+
+
+func _stop_for_all() -> void:
+	online.say("stop")
+
+
 ## Walking out of a campaign battle costs nothing: the ground won so far is waiting there next time.
 func _leave_battle() -> void:
-	if war != null and war.fighting != "" and battle != null and not battle.rules.over:
+	if _is_war() and war.fighting != "" and battle != null and not battle.rules.over:
 		war.stop_battle(battle.rules.mode.ground_taken())
 
 
@@ -252,12 +508,14 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_leave_battle()
 		Progress.save_file()
+		if online != null:
+			online.leave()
 
 
 func _clear() -> void:
 	if player != null:
 		Progress.save_file()
-	for node in [world, menu, hud, deploy, message, war_screen, editor, photo, training]:
+	for node in [world, menu, hud, deploy, message, war_screen, editor, photo, training, lobby]:
 		if is_instance_valid(node):
 			node.queue_free()
 	world = null
@@ -272,16 +530,19 @@ func _clear() -> void:
 	editor = null
 	photo = null
 	training = null
+	lobby = null
+	overview = null
 	layer.visible = true
 
 
-func _build_battle(config: BattleConfig) -> void:
+func _build_battle(config: BattleConfig, mirror: Mirror = null) -> void:
 	_clear()
 	world = Node3D.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
 	battle = Battle.new()
 	world.add_child(battle)
+	battle.remote = mirror
 	battle.start(config)
 	if music != null:
 		music.follow(battle)
@@ -314,8 +575,17 @@ func _build_battle(config: BattleConfig) -> void:
 	world.add_child(overview)
 	_place_overview()
 	overview.current = true
-	if not config.with_player:
-		return
+	speakers = sound
+	if config.with_player:
+		_add_player()
+
+
+## Everything that belongs to the person at this PC: their eyes and hands, and what is written on the screen.
+func _add_player() -> void:
+	var sound: Sound = speakers
+	_place_overview()
+	if music != null:
+		music.follow(battle)
 	player = Player.new()
 	world.add_child(player)
 	player.setup(battle, sound)
@@ -368,6 +638,9 @@ func _process(delta: float) -> void:
 
 
 func _on_deploy(where: Vector3, primary: String) -> void:
+	if battle.remote != null:
+		_ask_in(where, -1, 0)
+		return
 	deploy.visible = false
 	player.loadout = Progress.kit(Progress.current)
 	player.deploy(where, primary)
@@ -376,6 +649,9 @@ func _on_deploy(where: Vector3, primary: String) -> void:
 
 ## Starts the player in the driving seat of a vehicle picked on the deploy screen.
 func _on_deploy_vehicle(v: Vehicle, primary: String) -> void:
+	if battle.remote != null:
+		_ask_in(v.pos, v.id, 0)
+		return
 	if not v.alive or not battle.vehicles.make_room(v):
 		return
 	_on_deploy(v.pos, primary)
@@ -384,6 +660,9 @@ func _on_deploy_vehicle(v: Vehicle, primary: String) -> void:
 
 ## Joins a squad mate's vehicle.
 func _on_deploy_seat(v: Vehicle, seat: int, primary: String) -> void:
+	if battle.remote != null:
+		_ask_in(v.pos, v.id, seat)
+		return
 	if not v.alive or v.crew[seat] != null:
 		return
 	_on_deploy(battle.map.ground(v.pos.x, v.pos.z), primary)
@@ -428,10 +707,10 @@ func _on_finished(winner: int, reason: String) -> void:
 		title = "Victory" if winner == mine else "Defeat"
 	var s: Soldier = battle.soldiers.player
 	var body: String = "%s.\n\nReinforcements left: %s %s, %s %s\nYou: %d kills, %d deaths, %d objectives taken\n%s" % [reason, Factions.short_name(0), _left(0), Factions.short_name(1), _left(1), s.kills, s.deaths, s.captures, battle.tally.report()]
-	if war != null and battle.config.mode == "raid":
+	if _is_war() and battle.config.mode == "raid":
 		_mission_over(winner == mine, reason)
 		return
-	if war != null and war.fighting != "":
+	if _is_war() and war.fighting != "":
 		var finished_front: Dictionary = war.here()
 		var verdict: String = war.battle_over(winner == mine, battle.now, battle.rules.mode.ground_taken())
 		if verdict == "won":
@@ -446,6 +725,9 @@ func _on_finished(winner: int, reason: String) -> void:
 		if verdict == "won" or verdict == "front won":
 			body = "The front is won. There is news at headquarters.\n\n%s" % body
 		_show_message(title, body, Factions.color(winner), [["Back to the war map", show_campaign]])
+		return
+	if battle.remote != null:
+		_show_message(title, body, Factions.color(winner), [["Back to the lobby", _show_lobby.bind("")]])
 		return
 	if testing_map:
 		_show_message(title, body, Factions.color(winner), [["Back to the map editor", show_editor], ["Main menu", show_menu]])
@@ -469,7 +751,7 @@ func _mission_over(won: bool, reason: String) -> void:
 		body = "Nothing is lost. The mission is still there to be done.\n\n%s" % body
 	var actions: Array = [["Back to the war map", show_campaign]]
 	if not won:
-		actions.push_front(["Try again", start_battle.bind(war.mission_config(id))])
+		actions.push_front(["Try again", _try_mission.bind(id)])
 	_show_message("Mission complete" if won else "Mission failed", body, Factions.color(battle.config.player_team if won else 1 - battle.config.player_team), actions)
 
 
@@ -485,20 +767,26 @@ func _unhandled_input(event: InputEvent) -> void:
 	if battle == null or player == null or battle.rules.over or photo != null:
 		return
 	if event.is_action_pressed("pause"):
-		if get_tree().paused:
+		if get_tree().paused or battle.remote != null and message != null:
 			_resume()
 		else:
-			get_tree().paused = true
+			# The others carry on, so with friends there is no stopping the clock.
+			get_tree().paused = battle.remote == null
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			_show_pause()
 	elif event.is_action_pressed("redeploy") and training != null:
 		training.skip()
 	elif event.is_action_pressed("redeploy") and player.is_active() and not get_tree().paused:
+		if battle.remote != null:
+			battle.remote.ask("redeploy")
+			return
 		battle.soldiers.hurt(player.soldier, 9999.0, player.soldier, Vector3.UP, "Redeployed", false)
 
 
 func _show_pause() -> void:
-	var note: String = "You can stop at any time. Ground won in an attack is kept for when you come back." if war != null and war.fighting != "" else ""
+	var note: String = "You can stop at any time. Ground won in an attack is kept for when you come back." if _is_war() and war.fighting != "" else ""
+	if battle.remote != null:
+		note = "The battle goes on without you."
 	_show_message("Paused", note, Color.WHITE, _pause_actions())
 
 
@@ -528,9 +816,16 @@ func _pause_actions() -> Array:
 		actions.append(kinds)
 	if player.is_active() and player.soldier.vehicle == null:
 		actions.append(["I'm stuck", _free_player])
-	actions.append(["Photo mode", _start_photo])
+	if battle.remote == null:
+		actions.append(["Photo mode", _start_photo])
 	actions.append(["Settings", _show_settings])
 	actions.append(["Controls", _show_controls])
+	if battle.remote != null:
+		if online.leads():
+			actions.append(["End this battle for everybody", _stop_for_all])
+		actions.append(["Leave and close the server" if online.is_host() else "Leave the server", _leave_online])
+		actions.append(["Quit", _quit])
+		return actions
 	if testing_map:
 		actions.append(["Back to the map editor", show_editor])
 	if battle.config.mode == "raid":
@@ -621,6 +916,8 @@ func _stop_here() -> void:
 
 func _quit() -> void:
 	_leave_battle()
+	if online != null:
+		online.leave()
 	Progress.save_file()
 	get_tree().quit()
 

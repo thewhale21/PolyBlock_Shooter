@@ -128,3 +128,23 @@ Almost all the cost is per pixel, so:
 - `SoldierView` skips soldiers behind the camera, and trees are grouped in 120 m tiles so the engine can.
 - `Settings.set_light` writes `override.cfg`, which Godot reads at start, to choose the Mobile renderer.
 - `Bench` (tests/) times the three lowest presets; the menu's tuner uses the same function.
+
+## Playing with friends
+
+A server runs the ordinary `Battle`; nothing in it knows about networks. `Seat` stands for one person (soldier, score, squad),
+and `Battle.take_seat` puts somebody in the place of an AI soldier.
+
+- `net/link.gd` carries packets (ENet, UDP). Everything above it works with anything that has the same functions, which is how the tests run without a network.
+- `net/wire.gd` writes things down and reads them back. Whatever arrives is checked there: types, ranges, map names.
+- `net/game_server.gd` is the lobby and the life of battles. Started by `--server`, `--server=settings file`, or the "Windows Server" export.
+- `net/server_rules.gd` holds what a server running by itself can be set to: `server.cfg`, its limits and the list of battles. `net/server_page.gd` serves `data/server_page.html` and answers it, so the settings can change while the server runs. To add a setting: `DEFAULTS` and `LIMITS`, `ServerRules.setup`, one line in the page's `draw()`, and a note in `tools/server.cfg`.
+- `net/relay.gd` is the server's side of one battle. It listens to the battle's signals and sends them on: soldiers 20 times a second (far ones a third as often), shots and events 30 times, everything slow four times and only when changed.
+- `net/game_client.gd` is a guest's connection, and `net/mirror.gd` the guest's side of a battle. With `Battle.remote` set nothing is simulated: soldiers go where the server says, and events are announced with the battle's own signals, so the views need no changes.
+
+A guest owns their own movement, stance and ammunition; the server owns everything that hurts somebody. Each shot says what
+time the shooter was looking at, and the server tests it against where people were then, at most 0.35 seconds back.
+Destruction is sent as a list in the order it happened, so both ends keep the same numbering, and the whole list goes to
+anybody who joins late.
+
+To send a new thing: connect to its signal in `Relay`, add a line to `Mirror._happen`, and check that it is only plain values.
+A mode lists the names of what its status needs in `shared()`.

@@ -17,3 +17,5 @@ var bounces: bool = false
 var smoke: bool = false
 var label: String = ""
 var age: float = 0.0
+## How far behind the battle its shooter was seeing, in seconds; targets are tested where they were then.
+var rewind: float = 0.0

@@ -37,17 +37,7 @@ func _add(step: Dictionary) -> void:
 		var kit: MeshKit = MeshKit.new()
 		prop(kit, step["prop"])
 		part.mesh = kit.build()
-		var span: Vector2 = RaidMode.SIZES[step["prop"]]
-		var body: StaticBody3D = StaticBody3D.new()
-		body.collision_layer = Battle.WORLD_LAYER
-		var shape: BoxShape3D = BoxShape3D.new()
-		var tall: float = 0.9 if step["prop"] == "papers" else 2.0
-		shape.size = Vector3(span.x, tall, span.y)
-		var solid: CollisionShape3D = CollisionShape3D.new()
-		solid.shape = shape
-		solid.position = Vector3(0.0, tall * 0.5, 0.0)
-		body.add_child(solid)
-		holder.add_child(body)
+		holder.add_child(solid(step["prop"]))
 	var lamp: OmniLight3D = OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.18, 0.10)
 	lamp.omni_range = 7.0
@@ -63,10 +53,29 @@ func _process(_delta: float) -> void:
 		if fuse <= 0.0:
 			s["lamp"].visible = false
 			continue
-		var left: float = maxf(0.0, fuse - battle.now)
-		var beat: float = 0.12 if left < 3.0 else (0.3 if left < 7.0 else 0.6)
-		s["lamp"].visible = fmod(battle.now, beat) < beat * 0.5
+		s["lamp"].visible = blinks(battle.now, fuse - battle.now)
 		s["lamp"].light_energy = 5.0
+
+
+## Something to stand behind and bump into.
+static func solid(kind: String) -> StaticBody3D:
+	var span: Vector2 = RaidMode.SIZES[kind]
+	var body: StaticBody3D = StaticBody3D.new()
+	body.collision_layer = Battle.WORLD_LAYER
+	var shape: BoxShape3D = BoxShape3D.new()
+	var tall: float = 0.9 if kind == "papers" else 2.0
+	shape.size = Vector3(span.x, tall, span.y)
+	var holder: CollisionShape3D = CollisionShape3D.new()
+	holder.shape = shape
+	holder.position = Vector3(0.0, tall * 0.5, 0.0)
+	body.add_child(holder)
+	return body
+
+
+## Whether the light on a charge is lit just now, with this many seconds left.
+static func blinks(now: float, left: float) -> bool:
+	var beat: float = 0.12 if left < 3.0 else (0.3 if left < 7.0 else 0.6)
+	return fmod(now, beat) < beat * 0.5
 
 
 func _on_stepped(step: Dictionary) -> void:

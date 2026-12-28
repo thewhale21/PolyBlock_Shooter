@@ -9,6 +9,8 @@ signal promoted(text: String)
 const RANKS: Array = [[0, "Recruit"], [500, "Private"], [1500, "Corporal"], [3000, "Sergeant"], [5000, "Lieutenant"], [8000, "Captain"], [12000, "Major"], [18000, "Colonel"]]
 
 var battle: Battle
+## Whose score this is.
+var who: Soldier = null
 var score: int = 0
 var shots: int = 0
 var hits: int = 0
@@ -33,20 +35,29 @@ func _init(owner_battle: Battle) -> void:
 	battle = owner_battle
 	battle.soldiers.killed.connect(_on_killed)
 	battle.soldiers.shot.connect(_on_shot)
-	battle.soldiers.player_hit.connect(_on_hit)
+	battle.soldiers.landed.connect(_on_hit)
+
+
+## Whoever this belonged to has left.
+func stop() -> void:
+	battle.soldiers.killed.disconnect(_on_killed)
+	battle.soldiers.shot.disconnect(_on_shot)
+	battle.soldiers.landed.disconnect(_on_hit)
+	who = null
 
 
 func add(points: int, text: String) -> void:
 	score += points
 	scored.emit(points, text)
+	# Experience is kept on the PC of whoever earns it, not on a server.
 	var p: Soldier = battle.soldiers.player
-	if p != null and p.calling != "" and not battle.config.invincible:
+	if p != null and p == who and p.calling != "" and not battle.config.invincible:
 		for line in Progress.earn(p.calling, points, battle.arsenal):
 			promoted.emit(line)
 
 
 func tick() -> void:
-	var p: Soldier = battle.soldiers.player
+	var p: Soldier = who
 	if p != null and p.captures > _captures:
 		_captures = p.captures
 		add(200, "Objective captured")
@@ -62,24 +73,28 @@ func tick() -> void:
 
 
 func _on_shot(shooter: Soldier, _muzzle: Vector3, def: WeaponDef) -> void:
-	if shooter.is_player and def.blast <= 0.0:
+	if shooter == who and battle.remote == null and def.blast <= 0.0:
 		shots += 1
 
 
-func _on_hit(_victim: Soldier, _headshot: bool, _lethal: bool) -> void:
-	hits += 1
+func _on_hit(attacker: Soldier, _victim: Soldier, _headshot: bool, _lethal: bool) -> void:
+	if attacker == who and battle.remote == null:
+		hits += 1
 
 
 func _on_killed(victim: Soldier, killer: Soldier, label: String, headshot: bool, _shove: Vector3) -> void:
+	if who == null or battle.remote != null:
+		# On a friend's PC the server says what was earned.
+		return
 	var gap: float = victim.pos.distance_to(killer.pos)
-	if victim.is_player:
+	if victim == who:
 		streak = 0
 		fell_to = {} if killer == victim else {"name": killer.title(), "label": label, "distance": gap, "team": killer.team, "style": "" if killer.is_player else str(Temper.STYLE_NAMES[killer.style]), "health": killer.health, "ride": killer.vehicle.def.title if killer.vehicle != null else ""}
 		if killer != victim:
 			_rival(killer)[0] += 1
 			fell_to["score"] = _rival(killer).duplicate()
 			fell_to["id"] = killer.id
-	elif killer.is_player and victim.team != killer.team:
+	elif killer == who and victim.team != killer.team:
 		streak += 1
 		best_streak = maxi(best_streak, streak)
 		longest = maxf(longest, gap)
@@ -109,20 +124,23 @@ func _on_killed(victim: Soldier, killer: Soldier, label: String, headshot: bool,
 			add(100, "Multi kill, %d" % _run)
 		if streak % 5 == 0:
 			add(100, "%d without dying" % streak)
-	elif victim.team != battle.config.player_team and killer.team == battle.config.player_team and battle.soldiers.player != null:
-		if victim.player_harm > 15.0:
+	elif victim.team != who.team and killer.team == who.team:
+		var done: float = float(victim.harm.get(who.id, 0.0))
+		if done > 15.0:
 			assists += 1
-			add(clampi(int(victim.player_harm), 20, 90), "Kill assist")
-		elif victim.marked_by_player and battle.now < victim.marked_until:
+			add(clampi(int(done), 20, 90), "Kill assist")
+		elif victim.marked_by == who and battle.now < victim.marked_until:
 			spots += 1
 			add(25, "Spot assist")
 
 
 func destroyed(v: Vehicle, by: Soldier) -> void:
-	if by != null and by.is_player and by.team != v.team:
+	if who == null:
+		return
+	if by == who and by.team != v.team:
 		vehicles += 1
 		add(300, v.def.title + " destroyed")
-	elif by != null and by.team != v.team and v.marked_by_player and battle.now < v.marked_until and by.team == battle.config.player_team:
+	elif by != null and by.team != v.team and v.marked_by == who and battle.now < v.marked_until and by.team == who.team:
 		spots += 1
 		add(50, "Spot assist")
 
@@ -134,7 +152,7 @@ func _rival(s: Soldier) -> Array:
 
 
 func helped(by: Soldier, text: String = "Friend healed") -> void:
-	if by.is_player:
+	if by == who and who != null:
 		add(20, text)
 
 

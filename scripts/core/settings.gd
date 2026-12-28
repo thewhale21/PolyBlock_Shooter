@@ -40,6 +40,13 @@ static var toggle_crouch: bool = false
 static var hud_size: float = 1.0
 static var subtitles: bool = true
 static var shake: float = 1.0
+## Playing with friends: the name they see, where they were last joined, and how games are hosted here.
+static var player_name: String = "Player"
+static var join_address: String = ""
+static var host_port: int = 24550
+static var open_router: bool = false
+static var host_name: String = ""
+static var host_word: String = ""
 static var _level: Dictionary = {}
 
 
@@ -96,6 +103,12 @@ static func load_file() -> void:
 	hud_size = clampf(float(parsed.get("hud_size", hud_size)), 0.8, 1.5)
 	subtitles = bool(parsed.get("subtitles", subtitles))
 	shake = clampf(float(parsed.get("shake", shake)), 0.0, 1.0)
+	player_name = str(parsed.get("player_name", player_name)).substr(0, 18)
+	join_address = str(parsed.get("join_address", join_address)).substr(0, 60)
+	host_port = clampi(int(parsed.get("host_port", host_port)), 1024, 65535)
+	open_router = bool(parsed.get("open_router", open_router))
+	host_name = str(parsed.get("host_name", host_name)).substr(0, 40)
+	host_word = str(parsed.get("host_word", host_word)).substr(0, 40)
 	var chosen: Variant = parsed.get("keys", {})
 	if chosen is Dictionary:
 		for action in chosen:
@@ -118,7 +131,7 @@ static func load_file() -> void:
 static func save_file() -> void:
 	var file: FileAccess = FileAccess.open(PATH, FileAccess.WRITE)
 	if file != null:
-		file.store_string(JSON.stringify({"preset": QUALITY[quality]["name"], "target": target, "custom": custom, "sensitivity": sensitivity, "fov": fov, "stick": stick, "assist": assist, "fullscreen": fullscreen, "vsync": vsync, "show_fps": show_fps, "invert": invert, "radio": radio, "aim_speed": aim_speed, "toggle_aim": toggle_aim, "toggle_crouch": toggle_crouch, "hud_size": hud_size, "subtitles": subtitles, "shake": shake, "keys": keys, "volumes": volumes}))
+		file.store_string(JSON.stringify({"preset": QUALITY[quality]["name"], "target": target, "custom": custom, "sensitivity": sensitivity, "fov": fov, "stick": stick, "assist": assist, "fullscreen": fullscreen, "vsync": vsync, "show_fps": show_fps, "invert": invert, "radio": radio, "aim_speed": aim_speed, "toggle_aim": toggle_aim, "toggle_crouch": toggle_crouch, "hud_size": hud_size, "subtitles": subtitles, "shake": shake, "player_name": player_name, "join_address": join_address, "host_port": host_port, "open_router": open_router, "host_name": host_name, "host_word": host_word, "keys": keys, "volumes": volumes}))
 		file.close()
 
 

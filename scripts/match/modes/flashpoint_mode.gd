@@ -49,6 +49,10 @@ func _pick() -> CapturePoint:
 	return picked
 
 
+func shared() -> Array:
+	return ["hot", "next", "_moves_at"]
+
+
 func bleed() -> void:
 	if hot.team != CapturePoint.NEUTRAL:
 		rules.lose_tickets(1 - hot.team, DRAIN)

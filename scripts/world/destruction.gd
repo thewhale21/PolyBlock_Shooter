@@ -10,6 +10,7 @@ signal tree_felled(index: int, direction: Vector3)
 signal box_added(id: int)
 signal cratered(where: Vector3, radius: float)
 signal bridge_mended(group: int)
+signal bridge_dropped(group: int)
 
 const COLLAPSE_SHARE: float = 0.42
 const TREE_HEALTH: float = 70.0
@@ -53,6 +54,7 @@ func tick() -> void:
 	for b in map.bridges:
 		if b["mended_at"] > 0.0 and battle.now > b["mended_at"]:
 			_mend_bridge(b)
+			battle.rules.announced.emit("%s mended" % b["title"], -1)
 
 
 func _dig(where: Vector3, radius: float) -> void:
@@ -92,6 +94,7 @@ func _drop_bridge(b: Dictionary) -> void:
 		box_broken.emit(id)
 	version += 1
 	map.refresh_crossing(deck)
+	bridge_dropped.emit(b["group"])
 	for v in battle.vehicles.all:
 		if v.alive and not v.airborne() and _on_deck(v.pos, deck):
 			battle.vehicles.hurt(v, 99999.0, null, "Falling bridge", Vector3.ZERO)
@@ -114,7 +117,6 @@ func _mend_bridge(b: Dictionary) -> void:
 	version += 1
 	map.refresh_crossing(b["deck"])
 	bridge_mended.emit(b["group"])
-	battle.rules.announced.emit("%s mended" % b["title"], -1)
 
 
 func _on_deck(p: Vector3, deck: Array) -> bool:
@@ -134,6 +136,8 @@ func _find_new_ways() -> void:
 
 ## A round that struck the world directly.
 func strike(where: Vector3, pierce: float) -> void:
+	if battle.remote != null:
+		return
 	for id in map.boxes_near(where, 0.2):
 		var b: Dictionary = map.boxes[id]
 		if b["alive"] and b["hp"] > 0.0 and _gap(b, where) < 0.12:
@@ -168,6 +172,42 @@ func fell_tree(index: int, direction: Vector3) -> void:
 	tree_felled.emit(index, Vector3(direction.x, 0.0, direction.z).normalized())
 
 
+# --- On a friend's PC ------------------------------------------------------------------------
+
+## Does what the server says was broken, in the same order, so that both ends agree on every wall.
+func follow(what: Array) -> void:
+	var kind: String = what[0]
+	if kind == "box":
+		var b: Dictionary = map.boxes[what[1]]
+		b["alive"] = false
+		version += 1
+		if b["rect"] != null:
+			map.remove_solid(b["rect"])
+		for cp in b["cover"]:
+			map.remove_cover(cp)
+		box_broken.emit(what[1])
+	elif kind == "piece":
+		var id: int = map.add_piece(map.boxes[what[1]], what[2], what[3], what[4])
+		version += 1
+		box_added.emit(id)
+	elif kind == "fall":
+		map.groups[what[1]]["collapsed"] = true
+		group_collapsed.emit(what[1])
+	elif kind == "tree":
+		fell_tree(what[1], what[2])
+	elif kind == "dig":
+		if map.dig(what[1], what[2]):
+			version += 1
+			cratered.emit(what[1], what[2])
+	elif kind == "bridge":
+		var gone: Dictionary = _bridge_of(what[1])
+		map.decks.erase(gone["deck"])
+		version += 1
+		map.refresh_crossing(gone["deck"])
+	elif kind == "mend":
+		_mend_bridge(_bridge_of(what[1]))
+
+
 ## Distance from a point to the surface of a box; zero inside.
 func _gap(b: Dictionary, p: Vector3) -> float:
 	var c: Vector3 = b["c"]
@@ -182,14 +222,15 @@ func _wear(id: int, amount: float) -> void:
 	var b: Dictionary = map.boxes[id]
 	b["hp"] -= amount
 	if b["hp"] <= 0.0:
-		if b["wall"] and not b["slab"] and b["hp"] > -b["full"] * 1.4 and _breach(b):
+		if b["wall"] and not b["slab"] and b["hp"] > -b["full"] * 1.4 and _breach(id):
 			_break_box(id, false)
 		else:
 			_break_box(id)
 
 
 ## A charge that only just gets through a solid stretch of wall leaves the rest of it standing round a hole.
-func _breach(b: Dictionary) -> bool:
+func _breach(whole: int) -> bool:
+	var b: Dictionary = map.boxes[whole]
 	var s: Vector3 = b["s"]
 	var c: Vector3 = b["c"]
 	var length: float = maxf(s.x, s.z)
@@ -207,6 +248,7 @@ func _breach(b: Dictionary) -> bool:
 		var at: Vector3 = Vector3(c.x, (low + head) * 0.5, c.z) + along * (side * (length - jamb) * 0.5)
 		made.append(map.add_piece(b, at, along * jamb + thin + Vector3(0.0, head - low, 0.0), strength))
 	for id in made:
+		map.boxes[id]["of"] = whole
 		box_added.emit(id)
 	return true
 

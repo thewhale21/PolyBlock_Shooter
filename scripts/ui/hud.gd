@@ -378,16 +378,62 @@ func _draw_compass() -> void:
 	draw_colored_polygon(PackedVector2Array([c + Vector2(-5.0, 14.0), c + Vector2(5.0, 14.0), c + Vector2(0.0, 7.0)]), UiKit.ACCENT)
 
 
-func _draw_point_badge(c: Vector2, p: CapturePoint, r: float) -> void:
-	draw_circle(c, r, Color(0.05, 0.06, 0.07, 0.85))
+func _draw_point_badge(c: Vector2, p: CapturePoint, r: float, fade: float = 1.0) -> void:
+	draw_circle(c, r, Color(0.05, 0.06, 0.07, 0.85 * fade))
 	var amount: float = absf(p.control)
 	if amount > 0.01:
 		var side: int = 0 if p.control > 0.0 else 1
-		draw_arc(c, r - 1.5, -PI * 0.5, -PI * 0.5 + TAU * amount, 24, Factions.color(side), 3.0)
+		draw_arc(c, r - 1.5, -PI * 0.5, -PI * 0.5 + TAU * amount, 24, Color(Factions.color(side), fade), 3.0)
 	var color: Color = Factions.color(p.team)
 	if p.is_contested() and fmod(clock, 0.6) < 0.3:
 		color = Color.WHITE
-	_text(c + Vector2(-r, r * 0.45), char(65 + p.id), int(r * 1.35), color, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
+	_text(c + Vector2(-r, r * 0.45), char(65 + p.id), int(r * 1.35), Color(color, fade), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
+
+
+## An objective's marker out in the world. It can be seen from anywhere: one that is off the screen waits at the edge, with an
+## arrow towards it. Those that nobody can take yet are fainter, and shown only when they are in view.
+func _draw_objective(camera: Camera3D, p: CapturePoint, open: bool) -> void:
+	var where: Vector3 = p.pos + Vector3(0.0, 11.0, 0.0)
+	var gap: Vector3 = where - camera.global_position
+	var eye: Basis = camera.global_transform.basis
+	var behind: bool = gap.dot(eye.z) > -0.1
+	var middle: Vector2 = size * 0.5
+	var at: Vector2 = middle if behind else _seen(camera, where)
+	var inside: bool = not behind and Rect2(40.0, 76.0, size.x - 80.0, size.y - 130.0).has_point(at)
+	if not inside and not open:
+		return
+	var color: Color = Factions.color(p.team)
+	var r: float = 15.0 if open else 11.0
+	var fade: float = 1.0 if open else 0.55
+	if not inside:
+		var way: Vector2 = at - middle
+		if behind:
+			way = Vector2(gap.dot(eye.x), gap.length() * 0.35)
+		way = way.normalized()
+		at = middle + Vector2(way.x * size.x * 0.45, way.y * size.y * 0.27)
+		r = 13.0
+		var side: Vector2 = Vector2(-way.y, way.x)
+		draw_colored_polygon(PackedVector2Array([at + way * 26.0, at + way * 18.0 + side * 6.0, at + way * 18.0 - side * 6.0]), color)
+	elif player.ads > 0.5 and at.distance_to(middle) < 90.0:
+		# Out of the way of a careful shot.
+		fade *= 0.35
+	_draw_point_badge(at, p, r, fade)
+	draw_arc(at, r + 1.5, 0.0, TAU, 28, Color(color, 0.9 * fade), 2.0)
+	_text(at + Vector2(-40.0, r + 15.0), "%d m" % int(gap.length()), 13, Color(PAPER, 0.9 * fade), HORIZONTAL_ALIGNMENT_CENTER, 80.0)
+	if not open:
+		return
+	var lead: Leadership = battle.leadership
+	if lead.squad != null and lead.squad.led and lead.order != Leadership.Order.FOLLOW and lead.squad.point == p:
+		# Where the squad has been sent.
+		draw_arc(at, r + 5.0, 0.0, TAU, 28, MATE, 2.5)
+	if not inside:
+		return
+	if lead.squad != null and not player.wheel_open and player.aimed_point() == p:
+		draw_arc(at, r + 9.0, 0.0, TAU, 28, Color(PAPER, 0.8), 1.5)
+		_text(at + Vector2(-80.0, -r - 14.0), "Hold %s for squad orders" % Controls.key("orders"), 14, MATE, HORIZONTAL_ALIGNMENT_CENTER, 160.0)
+	var extra: String = battle.rules.mode.label(p)
+	if extra != "":
+		_text(at + Vector2(-80.0, r + 31.0), extra, 14, Color(1.0, 0.80, 0.40, fade), HORIZONTAL_ALIGNMENT_CENTER, 160.0)
 
 
 func _draw_feed() -> void:
@@ -600,7 +646,7 @@ func _draw_vehicle() -> void:
 		return
 	draw_arc(size * 0.5, 15.0, 0.0, TAU, 32, Color(PAPER, 0.7), 1.5)
 	# Where the barrel actually points; it chases the ring as the turret turns.
-	var reach: float = maxf(30.0, v.pos.distance_to(v.player_aim))
+	var reach: float = maxf(30.0, v.pos.distance_to(player.soldier.aim_at))
 	var spot: Vector3 = v.muzzle(g) + g.direction() * reach
 	if not camera.is_position_behind(spot):
 		var at: Vector2 = _seen(camera, spot)
@@ -679,25 +725,10 @@ func _draw_markers() -> void:
 		return
 	_draw_marks(camera)
 	var lead: Leadership = battle.leadership
-	var aimed: CapturePoint = player.aimed_point() if lead.squad != null and not player.wheel_open else null
 	for p in battle.rules.points:
-		if not battle.rules.mode.marks(p):
-			continue
-		var where: Vector3 = p.pos + Vector3(0.0, 11.0, 0.0)
-		if camera.is_position_behind(where):
-			continue
-		var at: Vector2 = _seen(camera, where)
-		_draw_point_badge(at, p, 12.0)
-		if lead.squad != null and lead.squad.led and lead.order != Leadership.Order.FOLLOW and lead.squad.point == p:
-			# Where the squad has been sent.
-			draw_arc(at, 16.0, 0.0, TAU, 28, MATE, 2.5)
-		if p == aimed:
-			draw_arc(at, 20.0, 0.0, TAU, 28, Color(PAPER, 0.8), 1.5)
-			_text(at + Vector2(-80.0, -26.0), "Hold %s for squad orders" % Controls.key("orders"), 14, MATE, HORIZONTAL_ALIGNMENT_CENTER, 160.0)
-		var extra: String = battle.rules.mode.label(p)
-		if extra != "":
-			_text(at + Vector2(-80.0, 42.0), extra, 14, Color(1.0, 0.80, 0.40), HORIZONTAL_ALIGNMENT_CENTER, 160.0)
-		_text(at + Vector2(-40.0, 27.0), "%d m" % int(camera.global_position.distance_to(p.pos)), 12, Color(PAPER, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 80.0)
+		var open: bool = battle.rules.mode.marks(p)
+		if open or battle.rules.mode.lists(p):
+			_draw_objective(camera, p, open)
 	for bag in battle.gadgets.bags:
 		if bag["by"].team != player.soldier.team:
 			continue
@@ -717,11 +748,16 @@ func _draw_markers() -> void:
 			_text(spot + Vector2(-90.0, 0.0), v.def.title, 13, Color(PAPER, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 180.0)
 			_text(spot + Vector2(-90.0, 15.0), "%d m" % int(gap), 11, Color(PAPER, 0.65), HORIZONTAL_ALIGNMENT_CENTER, 180.0)
 	for s in battle.soldiers.all:
-		if s.alive and s.team == player.soldier.team and not s.is_player and s.pos.distance_to(camera.global_position) < 70.0:
+		if s.alive and s.team == player.soldier.team and not s.is_player and s.pos.distance_to(camera.global_position) < (300.0 if s.is_friend else 70.0):
 			var head: Vector3 = s.render_pos + Vector3(0.0, 2.15, 0.0)
 			if not camera.is_position_behind(head):
 				var dot: Vector2 = _seen(camera, head)
 				var mine: bool = s.squad != null and s.squad.leader != null
+				if s.is_friend:
+					# Friends are always named, however far away.
+					draw_circle(dot, 4.0, UiKit.ACCENT)
+					_text(dot + Vector2(-90.0, -9.0), s.title(), 14, UiKit.ACCENT, HORIZONTAL_ALIGNMENT_CENTER, 180.0)
+					continue
 				draw_circle(dot, 4.0 if mine else 2.5, MATE if mine else Color(Factions.color(s.team), 0.85))
 				if dot.distance_to(size * 0.5) < 60.0:
 					_text(dot + Vector2(-90.0, -9.0), s.title(), 13, Color(PAPER, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 180.0)
@@ -755,7 +791,7 @@ func _draw_minimap(area: Rect2) -> void:
 		if s.team != my_team and battle.now - s.last_fired > 1.5 and not battle.spotting.is_marked(s):
 			continue
 		var friend: bool = s.squad != null and s.squad.leader != null
-		draw_circle(mid + Vector2(s.pos.x, s.pos.z) * k, dot_size * (1.35 if friend else 1.0), MATE if friend else Factions.color(s.team))
+		draw_circle(mid + Vector2(s.pos.x, s.pos.z) * k, dot_size * (1.35 if friend or s.is_friend else 1.0), UiKit.ACCENT if s.is_friend and s.team == my_team else (MATE if friend else Factions.color(s.team)))
 	for v in battle.vehicles.all:
 		if v.alive and (v.team == my_team or v.occupants() > 0 and battle.now - _last_shot(v) < 4.0 or battle.spotting.is_marked(v)):
 			var spot: Vector2 = mid + Vector2(v.pos.x, v.pos.z) * k
@@ -841,7 +877,7 @@ func _draw_scores() -> void:
 			var line: float = y + 58.0 + float(i) * 26.0
 			if s.is_player:
 				draw_rect(Rect2(x - 8.0, line - 18.0, 408.0, 25.0), Color(UiKit.ACCENT, 0.20))
-			var color: Color = UiKit.ACCENT if s.is_player else (PAPER if s.alive else Color(PAPER, 0.5))
+			var color: Color = UiKit.ACCENT if s.is_player or s.is_friend else (PAPER if s.alive else Color(PAPER, 0.5))
 			if s.captive:
 				color = Color(PAPER, 0.5)
 			_text(Vector2(x, line), "%d" % (i + 1), 14, DIM)
@@ -884,6 +920,8 @@ func _draw_squad() -> void:
 	var n: int = 0
 	for m in lead.squad.members:
 		n += 0 if m.captive else 1
+	if n == 0:
+		return
 	var step: float = (MAP_SIZE - 22.0) / float(maxi(n, 1))
 	for i in range(n):
 		var m: Soldier = lead.squad.members[i]

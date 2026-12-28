@@ -377,8 +377,8 @@ func _smoke(delta: float) -> void:
 	var upright: Basis = Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3(0.7, 0.7, 0.7))
 	for k in battle.gadgets.sensors:
 		laid.append(Transform3D(upright, k["pos"] + Vector3(0.0, 0.18, 0.0)))
-	if battle.gadgets.beacon != null:
-		laid.append(Transform3D(upright.scaled(Vector3(1.0, 2.6, 1.0)), battle.gadgets.beacon + Vector3(0.0, 0.45, 0.0)))
+	for id in battle.gadgets.beacons:
+		laid.append(Transform3D(upright.scaled(Vector3(1.0, 2.6, 1.0)), battle.gadgets.beacons[id] + Vector3(0.0, 0.45, 0.0)))
 	var shown: int = mini(laid.size(), mines.instance_count)
 	for i in range(shown):
 		mines.set_instance_transform(i, laid[i])

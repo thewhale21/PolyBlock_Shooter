@@ -69,7 +69,11 @@ func setup(owner_battle: Battle) -> void:
 		_add_group(i)
 	_add_trees()
 	_add_props()
-	if battle.rules.mode.shows_points():
+	if battle.config.mode == "sabotage":
+		var targets: TargetView = TargetView.new()
+		add_child(targets)
+		targets.setup(battle)
+	elif battle.rules.mode.shows_points():
 		_add_flags()
 	battle.destruction.box_broken.connect(_on_box_broken)
 	battle.destruction.group_collapsed.connect(_on_group_collapsed)

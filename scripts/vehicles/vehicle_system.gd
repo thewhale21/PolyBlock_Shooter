@@ -7,6 +7,8 @@ signal gun_fired(v: Vehicle, muzzle: Vector3, dir: Vector3, def: WeaponDef)
 signal destroyed(v: Vehicle)
 signal added(v: Vehicle)
 signal hit(v: Vehicle, amount: float, by_player: bool)
+## Damage done by anybody who is a person.
+signal scratched(v: Vehicle, by: Soldier)
 
 ## At most this share of a side rides, so the infantry war carries on.
 const MAX_MOUNTED: float = 0.4
@@ -17,6 +19,8 @@ var brain: VehicleBrain
 var defs: Dictionary = {}
 var all: Array[Vehicle] = []
 var losses: Array[int] = [0, 0]
+## While a mounted gun is going off, as opposed to a weapon somebody aboard is holding.
+var firing: bool = false
 
 
 func _init(owner_battle: Battle) -> void:
@@ -150,13 +154,16 @@ func claim_for(s: Soldier) -> bool:
 
 ## A fresh vehicle on the player's side is left alone briefly, longer while the player is close to it.
 func _kept_for_player(v: Vehicle) -> bool:
-	var p: Soldier = battle.soldiers.player
-	if p == null or p.team != v.team:
-		return false
 	var waited: float = battle.now - v.ready_since
+	if waited >= PLAYER_GRACE * 2.0 or not battle.has_people(v.team):
+		return false
 	if waited < PLAYER_GRACE:
 		return true
-	return waited < PLAYER_GRACE * 2.0 and p.alive and p.vehicle == null and Squad.flat_distance(p.pos, v.pos) < 40.0
+	for seat in battle.seats:
+		var p: Soldier = seat.soldier
+		if p.team == v.team and p.alive and p.vehicle == null and Squad.flat_distance(p.pos, v.pos) < 40.0:
+			return true
+	return false
 
 
 func cancel_claim(s: Soldier) -> void:
@@ -225,8 +232,8 @@ func vacate(s: Soldier) -> void:
 		v.crew[s.seat] = null
 	if v.occupants() == 0:
 		v.empty_since = battle.now
-	if s.is_player:
-		v.player_fire = false
+	s.trigger = false
+	s.trigger_alt = false
 	s.vehicle = null
 	s.sheltered = false
 	s.render_pos = s.pos
@@ -244,7 +251,7 @@ func swap_seat(s: Soldier) -> void:
 		other.seat = s.seat
 	v.crew[next] = s
 	s.seat = next
-	v.player_fire = false
+	s.trigger = false
 
 
 ## The vehicle of a kind the player should be offered on the deploy screen: a waiting one first, then one with a
@@ -520,8 +527,10 @@ func _upkeep(v: Vehicle, dt: float) -> void:
 		v.empty_since = battle.now
 	elif v.def.move != "static" and battle.now - v.empty_since > 45.0 and Squad.flat_distance(v.pos, v.home) > 12.0 and not v.temporary:
 		# Abandoned in the field: recovered to base once nobody is around to see it.
-		var p: Soldier = battle.soldiers.player
-		if (p == null or Squad.flat_distance(p.pos, v.pos) > 60.0) and not _blocked_by_vehicle(v, v.home, v.home_yaw):
+		var watched: bool = false
+		for seat in battle.seats:
+			watched = watched or Squad.flat_distance(seat.soldier.pos, v.pos) < 60.0
+		if not watched and not _blocked_by_vehicle(v, v.home, v.home_yaw):
 			_reset(v)
 			return
 	if v.flies() and v.grounded:
@@ -563,8 +572,8 @@ func _work_gun(v: Vehicle, g: VehicleGun, dt: float) -> void:
 	if s == null:
 		return
 	if s.is_player:
-		g.track(v.player_aim - v.to_world(g.pivot), dt, v.nose())
-		if (v.player_alt if g.secondary else v.player_fire) and g.weapon.can_fire():
+		g.track(s.aim_at - v.to_world(g.pivot), dt, v.nose())
+		if (s.trigger_alt if g.secondary else s.trigger) and g.weapon.can_fire():
 			shoot(v, g, s, g.weapon.def.spread)
 	else:
 		brain.gunner(v, g, s, dt)
@@ -575,7 +584,9 @@ func shoot(v: Vehicle, g: VehicleGun, s: Soldier, spread: float) -> void:
 	s.last_fired = battle.now
 	var from: Vector3 = v.muzzle(g)
 	var dir: Vector3 = g.direction()
+	firing = true
 	battle.projectiles.launch(s, g.weapon.def, from, dir, spread, v.velocity() if v.flies() else Vector3.ZERO)
+	firing = false
 	gun_fired.emit(v, from, dir, g.weapon.def)
 
 
@@ -583,7 +594,7 @@ func shoot(v: Vehicle, g: VehicleGun, s: Soldier, spread: float) -> void:
 
 ## `pierce` is reduced by armour. `dir` is the way the round was travelling; hits from behind do half as much again.
 func hurt(v: Vehicle, pierce: float, attacker: Soldier, label: String, dir: Vector3) -> void:
-	if not v.alive or battle.rules.over:
+	if not v.alive or battle.rules.over or battle.remote != null:
 		return
 	if attacker != null and attacker.team == v.team and v.occupants() > 0:
 		return
@@ -600,7 +611,9 @@ func hurt(v: Vehicle, pierce: float, attacker: Soldier, label: String, dir: Vect
 	v.health -= amount
 	v.last_hit_at = battle.now
 	if attacker != null and attacker.is_player:
-		hit.emit(v, amount, true)
+		scratched.emit(v, attacker)
+		if attacker == battle.soldiers.player:
+			hit.emit(v, amount, true)
 	if v.health <= 0.0:
 		_destroy(v, attacker, label)
 
@@ -621,5 +634,6 @@ func _destroy(v: Vehicle, attacker: Soldier, label: String) -> void:
 		if s != null:
 			var blame: Soldier = attacker if attacker != null else s
 			battle.soldiers.hurt(s, 99999.0, blame, Vector3(0.0, 7.0, 0.0), label, false)
-	battle.tally.destroyed(v, attacker)
+	for seat in battle.seats:
+		seat.tally.destroyed(v, attacker)
 	destroyed.emit(v)

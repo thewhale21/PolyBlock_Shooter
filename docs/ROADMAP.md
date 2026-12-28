@@ -27,4 +27,6 @@
 - Sounds are synthesised by `tools/make_sounds.py`. Models and textures are generated in code; there are no recordings or art files.
 - AI soldiers share bandages and spare ammunition only when the player asks through the command wheel.
 - Uneven maps, piers and individual colours still need a text editor.
-- Multiplayer is not planned: the battle would have to be rebuilt around a server.
+- Playing over a network has been tested with stand-in players and simulated delay, not yet by many people at once.
+- Driving over a slow connection lags behind the keys, because vehicles are moved by the server.
+- A server trusts its players about where they stand, within limits. It is made for friends.

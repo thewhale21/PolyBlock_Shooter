@@ -19,6 +19,8 @@
     {"type": "tank", "team": 1, "x": -4, "z": -248},
     {"type": "gunship", "team": 0, "x": -26, "z": 250},
     {"type": "gunship", "team": 1, "x": -26, "z": -250},
+    {"type": "patrol", "team": 0, "x": 150, "z": 228, "afloat": true, "yaw": -90},
+    {"type": "patrol", "team": 1, "x": 150, "z": -228, "afloat": true, "yaw": -90},
     {"type": "flak", "team": 0, "x": 46, "z": 228},
     {"type": "flak", "team": 1, "x": 46, "z": -228},
     {"type": "fighter", "team": 0, "x": -70, "z": 250, "clear": 132},
@@ -33,10 +35,8 @@
     {"type": "lift", "team": 1, "x": -48, "z": -250},
     {"type": "truck", "team": 0, "x": 23, "z": 248},
     {"type": "truck", "team": 1, "x": 23, "z": -248},
-    {"type": "patrol", "team": 0, "x": 150, "z": 228, "afloat": true, "yaw": -90},
-    {"type": "patrol", "team": 1, "x": 150, "z": -228, "afloat": true, "yaw": -90},
-    {"type": "launch", "team": 0, "x": 164, "z": 236, "afloat": true},
-    {"type": "launch", "team": 1, "x": 164, "z": -236, "afloat": true}
+    {"type": "launch", "team": 0, "x": 164, "z": 232, "afloat": true},
+    {"type": "launch", "team": 1, "x": 164, "z": -232, "afloat": true}
   ],
   "points": [
     {"name": "The Quay", "x": 84, "z": 0, "r": 22},
@@ -75,6 +75,8 @@
     [[-20, 0], [84, 0]]
   ],
   "structures": [
+    ["pier", 148, 232, 28, 4, 0, 1.6],
+    ["pier", 148, -232, 28, 4, 0, 1.6],
     ["house", -52, 70, 10, 10, 0],
     ["house", -52, -70, 10, 10, 0],
     ["house", -50, 92, 14, 10, 1],

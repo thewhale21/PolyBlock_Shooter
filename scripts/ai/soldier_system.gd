@@ -9,6 +9,11 @@ extends RefCounted
 ##  - path searches are capped per tick by a queue
 
 signal killed(victim: Soldier, killer: Soldier, label: String, headshot: bool, shove: Vector3)
+## For everybody who is a person, whoever they are: somebody they hit, a hit they took, a blast that threw them. The three
+## below are the same for the one at this PC.
+signal landed(attacker: Soldier, victim: Soldier, headshot: bool, lethal: bool)
+signal wounded(victim: Soldier, amount: float, from: Vector3)
+signal thrown_off(s: Soldier, velocity: Vector3)
 signal hurt_player(amount: float, from: Vector3)
 signal player_hit(victim: Soldier, headshot: bool, lethal: bool)
 signal shot(shooter: Soldier, muzzle: Vector3, def: WeaponDef)
@@ -37,6 +42,10 @@ var usec_paths: int = 0
 
 var _hash: Dictionary = {}
 var _parity: int = 0
+## Where everybody was over the last half second, a tick apart, so that people playing over a network hit what they saw.
+var keep_trail: bool = false
+var _trail: Array[PackedVector3Array] = []
+var _trail_at: Array[float] = []
 
 
 func _init(owner_battle: Battle) -> void:
@@ -144,7 +153,7 @@ func spawn(s: Soldier, where: Vector3) -> void:
 	s.rocket_target = null
 	s.dodge_until = 0.0
 	s.marked_until = -1.0
-	s.player_harm = 0.0
+	s.harm = {}
 	battle.lofts.release(s)
 	s.leave_cover()
 	s.clear_path()
@@ -208,14 +217,35 @@ func near_segment(a: Vector3, b: Vector3, margin: float) -> Array:
 	return out
 
 
+func _remember() -> void:
+	var now: PackedVector3Array = PackedVector3Array()
+	for s in all:
+		now.append(s.pos)
+	_trail.append(now)
+	_trail_at.append(battle.now)
+	if _trail.size() > 30:
+		_trail.pop_front()
+		_trail_at.pop_front()
+
+
+## Where somebody was a moment ago. Anybody who has jumped a long way since has come back to life or been moved.
+func was_at(s: Soldier, when: float) -> Vector3:
+	for i in range(_trail.size() - 1, -1, -1):
+		if _trail_at[i] <= when:
+			var then: Vector3 = _trail[i][s.id]
+			return then if then.distance_squared_to(s.pos) < 64.0 else s.pos
+	return s.pos
+
+
 # --- Per-tick update -----------------------------------------------------------
 
 func tick(dt: float) -> void:
 	usec_think = 0
 	usec_move = 0
 	rebuild_hash()
+	if keep_trail:
+		_remember()
 	_parity = 1 - _parity
-	var focus: Vector3 = battle.focus
 	for s in all:
 		if not s.alive:
 			if not s.is_player and battle.now >= s.respawn_at and not battle.rules.over:
@@ -234,7 +264,7 @@ func tick(dt: float) -> void:
 			_tumble(s, dt)
 			continue
 		if battle.now >= s.next_think:
-			var near: bool = Squad.flat_distance(s.pos, focus) < 140.0
+			var near: bool = battle.near_focus(s.pos, 140.0)
 			s.next_think = battle.now + (0.22 if near else 0.45) + battle.rng.randf() * 0.06
 			var t0: int = Time.get_ticks_usec()
 			brain.think(s)
@@ -356,6 +386,11 @@ func _move(s: Soldier, dt: float) -> void:
 
 func fire(s: Soldier, from: Vector3, dir: Vector3, spread: float) -> void:
 	s.weapon().consume()
+	if battle.remote != null:
+		s.last_fired = battle.now
+		battle.remote.fired(s, from, dir, spread)
+		shot.emit(s, from, s.weapon().def)
+		return
 	if not s.weapon().def.quiet:
 		s.last_fired = battle.now
 	s.safe_until = -1.0
@@ -368,7 +403,9 @@ func knock(s: Soldier, shove: Vector3) -> void:
 	if not s.alive or s.vehicle != null:
 		return
 	if s.is_player:
-		player_flung.emit(shove)
+		thrown_off.emit(s, shove)
+		if s == player:
+			player_flung.emit(shove)
 		return
 	s.airborne = true
 	s.fling = shove
@@ -418,23 +455,29 @@ func suppress(s: Soldier, amount: float, source: Vector3) -> void:
 
 
 func hurt(s: Soldier, amount: float, attacker: Soldier, shove: Vector3, label: String, headshot: bool) -> void:
-	if not s.alive or s.captive or battle.rules.over:
+	if not s.alive or s.captive or battle.rules.over or battle.remote != null:
 		return
 	if battle.now < s.safe_until and attacker != s:
 		return
 	if s.is_player:
 		if battle.config.invincible and attacker != s:
 			return
-		amount *= float(battle.config.level()["player_damage"])
-		hurt_player.emit(amount, attacker.pos)
+		if not attacker.is_player or attacker == s:
+			# The skill level softens what the AI does to people, not what they do to each other.
+			amount *= float(battle.config.level()["player_damage"])
+		wounded.emit(s, amount, attacker.pos)
+		if s == player:
+			hurt_player.emit(amount, attacker.pos)
 	s.health -= amount * battle.rules.mode.hurts(s) * battle.support.hurts(s)
 	if attacker.is_player and attacker != s:
-		s.player_harm += amount
+		s.harm[attacker.id] = float(s.harm.get(attacker.id, 0.0)) + amount
 	s.last_hurt = battle.now
 	suppress(s, 0.3, attacker.pos)
 	var lethal: bool = s.health <= 0.0
 	if attacker.is_player and attacker != s:
-		player_hit.emit(s, headshot, lethal)
+		landed.emit(attacker, s, headshot, lethal)
+		if attacker == player:
+			player_hit.emit(s, headshot, lethal)
 	if lethal:
 		_kill(s, attacker, label, headshot, shove)
 

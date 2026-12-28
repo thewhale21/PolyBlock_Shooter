@@ -201,8 +201,49 @@ func next_mission() -> Dictionary:
 	return {}
 
 
-## Missions come up one at a time, as more of the front is held.
+# --- The way through a chapter ---------------------------------------------------------------
+
+## Everything there is to do in this chapter, in the order it is told: {kind, id, name, done}. A war that lists no route, such as
+## one in a mod, has no plan and leaves the order to the player.
+func plan() -> Array:
+	var out: Array = []
+	var route: Array = here().get("route", [])
+	if route.is_empty():
+		return out
+	var waiting: Array = missions()
+	for i in range(route.size() + 1):
+		while not waiting.is_empty() and (int(waiting[0]["at"]) <= i + 1 or i == route.size()):
+			var m: Dictionary = waiting.pop_front()
+			out.append({"kind": "mission", "id": m["id"], "name": m["name"], "done": missions_done.has(m["id"])})
+		if i < route.size():
+			out.append({"kind": "battle", "id": route[i], "name": territory(route[i])["name"], "done": owner[route[i]] == 0})
+	var last: String = here()["enemy_home"]
+	out.append({"kind": "battle", "id": last, "name": territory(last)["name"], "done": owner[last] == 0})
+	return out
+
+
+## The one thing to do now, or an empty dictionary. Ground that was lost comes round again before anything new.
+func next_step() -> Dictionary:
+	if won_war:
+		return {}
+	if threatened != "":
+		return {"kind": "defence", "id": threatened, "name": territory(threatened)["name"], "done": false}
+	for step in plan():
+		if not step["done"]:
+			return step
+	return {}
+
+
+## Off the main road: worth taking for its supplies, but the story does not need it.
+func is_extra(id: String) -> bool:
+	return here().has("route") and not here()["route"].has(id) and id != here()["enemy_home"] and id != here()["home"]
+
+
+## Missions come up one at a time, as the plan reaches them.
 func mission_ready(m: Dictionary) -> bool:
+	if here().has("route"):
+		var step: Dictionary = next_step()
+		return not m.is_empty() and step.get("kind", "") == "mission" and step["id"] == m["id"]
 	return not won_war and not m.is_empty() and m["id"] == next_mission().get("id", "") and held(0) >= int(m["at"])
 
 
@@ -308,7 +349,12 @@ func _weakened() -> float:
 
 ## Enemy ground next to ours.
 func can_attack(id: String) -> bool:
-	return not won_war and owner[id] == 1 and threatened == "" and _borders(id, 0) and not locked(id)
+	if won_war or owner[id] == 0 or threatened != "" or not _borders(id, 0) or locked(id):
+		return false
+	if not here().has("route") or is_extra(id):
+		return true
+	var step: Dictionary = next_step()
+	return step.get("kind", "") == "battle" and step["id"] == id
 
 
 func _borders(id: String, team: int) -> bool:
@@ -517,6 +563,12 @@ func config_for(id: String) -> BattleConfig:
 		ours += 0.35
 	elif c.mode == "holdline" or c.mode == "defence":
 		theirs += 0.9
+	if c.mode == "sabotage":
+		# Each target that goes up brings reinforcements, so an early attack needs more against it to be a fight.
+		var early: float = lerpf(1.0, 0.3, depth())
+		c.soldiers[1] += int(roundf(5.0 * early))
+		ours -= 0.25 * early
+		c.capture_pace *= lerpf(0.8, 1.0, depth())
 	ours *= lerpf(1.0, 0.92 if even else 0.7, depth() * depth())
 	if small:
 		c.objectives = SMALL_OBJECTIVES
@@ -671,6 +723,9 @@ func depth() -> float:
 ## What most needs doing: break up a force that is gathering, finish an attack that stopped short, take the headquarters,
 ## or failing that the nearest place to the way there.
 func suggestion() -> String:
+	if here().has("route"):
+		var step: Dictionary = next_step()
+		return step["id"] if step.get("kind", "") == "battle" else ""
 	if massing != "" and can_attack(massing):
 		return massing
 	var goal: String = here()["enemy_home"]
@@ -721,7 +776,7 @@ func _enemy_move(fought: String, won: bool) -> void:
 	target = fought if open.has(fought) else open[rng.randi_range(0, open.size() - 1)]
 	var places: Array = _gathering_places(target)
 	massing = places[rng.randi_range(0, places.size() - 1)]
-	_note("Scouts report a force gathering at %s to retake %s. Hit it first, or be ready to defend." % [territory(massing)["name"], territory(target)["name"]])
+	_note("Scouts report a force gathering at %s to retake %s. %s" % [territory(massing)["name"], territory(target)["name"], "Hit it first, or be ready to defend." if can_attack(massing) else "Be ready to defend it."])
 
 
 ## Enemy ground next to one of ours from which it could be attacked, and which we could attack ourselves.

@@ -34,8 +34,10 @@ $export = Join-Path $root "export"
 $stage = Join-Path $export "stage\PolyBlock Shooter"
 $dist = Join-Path $export "release"
 $exe = Join-Path $stage "PolyBlock Shooter.exe"
+$serverStage = Join-Path $export "stage\PolyBlock Server"
+$serverExe = Join-Path $serverStage "PolyBlock Server.exe"
 foreach ($old in @((Join-Path $export "stage"), $dist)) { if (Test-Path $old) { Remove-Item $old -Recurse -Force } }
-foreach ($folder in @($logs, $stage, $dist)) { New-Item -ItemType Directory -Force -Path $folder | Out-Null }
+foreach ($folder in @($logs, $stage, $serverStage, $dist)) { New-Item -ItemType Directory -Force -Path $folder | Out-Null }
 Set-Content -Path (Join-Path $export ".gdignore") -Value ""
 
 & (Join-Path $PSScriptRoot "get_templates.ps1") $Godot
@@ -63,8 +65,29 @@ $own = Join-Path $logs "firstrun_game.log"
 if (Test-Path $own) { $said += [string](Get-Content $own -Raw) }
 if ($said -match "$trouble|Missing file:|Failed loading resource") { Stop-Build "the finished game reports errors. See logs\firstrun.log" }
 
+Write-Host "Building the server..."
+$said = Invoke-Logged $Godot "--headless --path . --export-release `"Windows Server`" `"$serverExe`"" (Join-Path $logs "export_server.log") 900
+if (-not (Test-Path $serverExe)) { Stop-Build "no server came out. See logs\export_server.log" }
+if ($said -match $trouble) { Stop-Build "the server's export has errors. See logs\export_server.log" }
+Copy-Item "mods" $serverStage -Recurse
+Copy-Item "tools\icon.ico" $serverStage
+Copy-Item "tools\server.cfg" $serverStage
+Copy-Item "tools\Start server.bat" $serverStage
+Copy-Item "docs\SERVER.md" (Join-Path $serverStage "Read me.txt")
+Copy-Item "docs\THIRD_PARTY.txt" $serverStage
+
+Write-Host "Starting the server once to see that it runs..."
+$own = Join-Path $logs "firstrun_server_game.log"
+if (Test-Path $own) { Remove-Item $own }
+$said = Invoke-Logged $serverExe "--headless --quit-after 300 --log-file `"$own`"" (Join-Path $logs "firstrun_server.log") 180
+if (Test-Path $own) { $said += [string](Get-Content $own -Raw) }
+if ($said -match "$trouble|Missing file:|Failed loading resource") { Stop-Build "the finished server reports errors. See logs\firstrun_server.log" }
+if ($said -notmatch "is running on port") { Stop-Build "the finished server did not start listening. See logs\firstrun_server_game.log" }
+if ($said -notmatch "Change the settings at") { Stop-Build "the finished server did not open its settings page. See logs\firstrun_server_game.log" }
+
 Write-Host "Packing..."
 Compress-Archive -Path $stage -DestinationPath (Join-Path $dist "PolyBlock-Shooter-Windows.zip")
+Compress-Archive -Path $serverStage -DestinationPath (Join-Path $dist "PolyBlock-Server-Windows.zip")
 
 $iscc = $null
 $found = Get-Command "iscc.exe" -ErrorAction SilentlyContinue
@@ -78,9 +101,11 @@ foreach ($place in @(${env:ProgramFiles(x86)}, $env:ProgramFiles, (Join-Path $en
     }
 }
 if ($iscc) {
-    Write-Host "Making the installer..."
+    Write-Host "Making the installers..."
     & $iscc "/Qp" "/DVersion=$version" "/DStage=$stage" "/O$dist" (Join-Path $PSScriptRoot "installer.iss")
     if ($LASTEXITCODE -ne 0) { Stop-Build "the installer could not be made" }
+    & $iscc "/Qp" "/DVersion=$version" "/DStage=$serverStage" "/O$dist" (Join-Path $PSScriptRoot "server.iss")
+    if ($LASTEXITCODE -ne 0) { Stop-Build "the server's installer could not be made" }
 } elseif ($NeedInstaller) {
     Stop-Build "Inno Setup is not installed"
 } else {

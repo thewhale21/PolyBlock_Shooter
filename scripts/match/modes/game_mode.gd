@@ -194,7 +194,7 @@ func task_share(_step: Dictionary) -> float:
 	return 0.0
 
 
-func toil(_step: Dictionary, _dt: float) -> bool:
+func toil(_step: Dictionary, _dt: float, _who: Soldier = null) -> bool:
 	return false
 
 
@@ -211,6 +211,11 @@ func deploy_note() -> String:
 ## right when ground can change hands anywhere.
 func share(_p: CapturePoint, _team: int) -> float:
 	return -1.0
+
+
+## The names of whatever changes during a battle and is needed to show how things stand. A server sends these on.
+func shared() -> Array:
+	return []
 
 
 ## Whether an objective still matters to a team's planning.

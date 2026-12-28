@@ -30,6 +30,10 @@ func _start_from(_count: int) -> void:
 	pass
 
 
+func shared() -> Array:
+	return ["at", "_opens_at"]
+
+
 func last_stand() -> bool:
 	return at >= sectors.size() - 1
 

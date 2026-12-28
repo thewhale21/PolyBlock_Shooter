@@ -7,6 +7,8 @@ enum State { ADVANCE, ENGAGE, COVER, RETREAT }
 var id: int = 0
 var team: int = 0
 var is_player: bool = false
+## Played by somebody else over the network. Only used on the PC of a person playing with friends.
+var is_friend: bool = false
 ## Held prisoner: sits still, cannot be hurt and is nobody's target.
 var captive: bool = false
 ## A name of their own, for people in the story.
@@ -80,6 +82,10 @@ var next_grenade: float = 0.0
 # Vehicles
 var vehicle: Vehicle = null
 var seat: int = 0
+## What a player aboard is asking of the gun they work.
+var aim_at: Vector3 = Vector3.ZERO
+var trigger: bool = false
+var trigger_alt: bool = false
 ## Inside armour or a cab: cannot be seen or hit until the vehicle is destroyed.
 var sheltered: bool = false
 var board: Vehicle = null
@@ -151,11 +157,11 @@ var seen_since: float = -100.0
 var last_shot_at: float = -100.0
 var shot_from_since: float = -100.0
 
-# Marked by the other side until this time; the flag says whether the player did it.
+# Marked by the other side until this time, and the player who did it.
 var marked_until: float = -1.0
-var marked_by_player: bool = false
-## Harm done by the player to someone else's kill.
-var player_harm: float = 0.0
+var marked_by: Soldier = null
+## Harm done by each player, by the id of their soldier, for assists.
+var harm: Dictionary = {}
 
 # Presentation only
 var render_pos: Vector3 = Vector3.ZERO

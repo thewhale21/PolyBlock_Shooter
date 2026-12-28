@@ -69,12 +69,15 @@ func trouble(id: String) -> String:
 	return "%d s" % int(ceilf(wait())) if wait() > 0.0 else ""
 
 
-func give(id: String, where: Vector3) -> bool:
-	var p: Soldier = battle.soldiers.player
+func give(id: String, where: Vector3, by: Soldier = null) -> bool:
+	if battle.remote != null:
+		battle.remote.ask("support", [id, where])
+		return trouble(id) == ""
+	var p: Soldier = by if by != null else battle.soldiers.player
 	var no: String = trouble(id)
 	if no != "" or battle.rules.over or not p.alive:
 		if no != "":
-			battle.leadership.ordered.emit({"not earned": "A squad mission brings this", "used": "Already used in this battle", "no calls left": "That was the last call for this battle"}.get(no, "Ready in " + no))
+			battle.tell(p, {"not earned": "A squad mission brings this", "used": "Already used in this battle", "no calls left": "That was the last call for this battle"}.get(no, "Ready in " + no))
 		return false
 	var said: String = ""
 	if id == "intercept":
@@ -99,13 +102,13 @@ func give(id: String, where: Vector3) -> bool:
 		said = "Supplies dropped"
 	elif id == "tank":
 		if not _bring_tank(p):
-			battle.leadership.ordered.emit("There is no room for a tank here")
+			battle.tell(p, "There is no room for a tank here")
 			return false
 		said = "A captured tank is waiting beside you"
 	left[id] = int(left[id]) - 1
 	calls_left -= 1
 	next_call = battle.now + GAP
-	battle.leadership.ordered.emit(said)
+	battle.tell(p, said)
 	return true
 
 
@@ -113,11 +116,11 @@ func _intercept(p: Soldier) -> void:
 	for s in battle.soldiers.all:
 		if s.alive and s.team != p.team:
 			s.marked_until = maxf(s.marked_until, battle.now + INTERCEPT_TIME)
-			s.marked_by_player = true
+			s.marked_by = p
 	for v in battle.vehicles.all:
 		if v.alive and v.team != p.team and v.occupants() > 0:
 			v.marked_until = maxf(v.marked_until, battle.now + INTERCEPT_TIME)
-			v.marked_by_player = true
+			v.marked_by = p
 
 
 ## Everybody waiting to come back does so at once.
@@ -135,6 +138,7 @@ func _drop(p: Soldier, where: Vector3) -> void:
 		var free: Vector2 = battle.map.nav.nearest_free(where.x + cos(angle) * 2.5, where.z + sin(angle) * 2.5)
 		var at: Vector3 = battle.map.ground(free.x, free.y)
 		battle.gadgets.bags.append({"kind": "ammo" if i % 2 == 0 else "medic", "pos": at, "vel": Vector3.ZERO, "landed": true, "until": battle.now + DROP_TIME, "next": 0.0, "by": p, "thanked": []})
+		battle.gadgets.tossed.emit(battle.gadgets.bags[battle.gadgets.bags.size() - 1])
 
 
 ## Beside the player when there is room, so that it can be climbed into straight away.

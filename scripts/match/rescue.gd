@@ -6,6 +6,8 @@ extends RefCounted
 signal revived(s: Soldier, by: Soldier)
 ## The player is back on their feet; the shell switches the camera and controls over.
 signal player_revived(where: Vector3)
+## The same for everybody who is a person.
+signal helped_up(s: Soldier, where: Vector3)
 
 const WINDOW: float = 13.0
 const REACH: float = 45.0
@@ -25,6 +27,8 @@ func _init(owner_battle: Battle) -> void:
 
 
 func _on_killed(victim: Soldier, killer: Soldier, label: String, headshot: bool, shove: Vector3) -> void:
+	if battle.remote != null:
+		return
 	for f in fallen:
 		if f["medic"] == victim:
 			f["medic"] = null
@@ -131,11 +135,13 @@ func revive(f: Dictionary, by: Soldier) -> void:
 	if not battle.rules.mode.unlimited(s.team):
 		battle.rules.tickets[s.team] += 1
 	if s.is_player:
-		player_revived.emit(f["pos"])
+		helped_up.emit(s, f["pos"])
+		if s == battle.soldiers.player:
+			player_revived.emit(f["pos"])
 	else:
 		battle.soldiers.spawn(s, f["pos"])
 		s.health = 55.0
 		s.mending = 25.0
 	revived.emit(s, by)
 	if by.is_player:
-		battle.tally.add(100, "Revived " + s.title())
+		battle.seat_of(by).tally.add(100, "Revived " + s.title())

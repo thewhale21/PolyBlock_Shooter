@@ -17,6 +17,10 @@ func shows_points() -> bool:
 	return false
 
 
+func shared() -> Array:
+	return ["_hot"]
+
+
 func bleed() -> void:
 	pass
 
@@ -27,6 +31,8 @@ func in_play(p: CapturePoint, _team: int) -> bool:
 
 func hot_zone() -> CapturePoint:
 	var now: float = rules.battle.now
+	if rules.battle.remote != null:
+		return _hot if _hot != null else rules.points[0]
 	if _hot == null or now > _changes_at:
 		var next: CapturePoint = rules.points[rules.battle.rng.randi_range(0, rules.points.size() - 1)]
 		# The match opens in the middle of the map, which is where the first objective always is.

@@ -1,6 +1,6 @@
 # PolyBlock Shooter
 
-A single-player sandbox military FPS: you are one soldier in an AI-driven war. Built with Godot 4.8 and GDScript.
+A sandbox military FPS: you are one soldier in an AI-driven war, alone or with up to seven friends. Built with Godot 4.8 and GDScript.
 
 ## Play it
 
@@ -11,6 +11,23 @@ Prefer not to install? [Download the zip](https://github.com/thewhale21/PolyBloc
 unpack it and run `PolyBlock Shooter.exe`.
 
 Windows may say it protected your PC, because the game is not signed. Choose **More info**, then **Run anyway**.
+
+## Finding the objectives
+
+Every objective is marked with its letter and distance, from anywhere on the map. One that is behind you or off the screen waits
+at the edge with an arrow. Fainter ones cannot be taken yet. Before you deploy, the map shows all of them and who holds each.
+
+## Play with friends
+
+Pick a level in the campaign, or set up a single battle, and choose **Play with friends**. A lobby opens and waits: give your
+friends the address it shows, and start when everybody is ready. Nothing else has to be installed. Up to eight
+people, on the same side or against each other, with the AI filling every other place. The campaign and squad missions can be
+played together too.
+
+For a server that keeps running without the game open, install
+[PolyBlock Server](https://github.com/thewhale21/PolyBlock_Shooter/releases/latest/download/PolyBlock-Server-Setup.exe) on any
+Windows PC. It goes through a list of maps and modes by itself, and you change that list, the rules and the AI in your web
+browser while it runs. [docs/SERVER.md](docs/SERVER.md) explains both, and how to play over the internet.
 
 ## Run it from the source
 
@@ -23,7 +40,7 @@ minute and saves pictures of every map to `logs\shots`, with frame rates in `log
 ## Release a version
 
 `RELEASE.bat "What changed"` commits everything, gives it the version number in `project.godot` (or the next one free) and
-pushes it. GitHub then builds the game and the installer and puts them on the Releases page, in about ten minutes.
+pushes it. GitHub then builds the game, the server and an installer for each, and puts them on the Releases page, in about ten minutes.
 
 `EXPORT.bat` builds the same thing here, in `export\`. The first time, it downloads about 1 GB of Godot's export files. It
 makes the installer too if Inno Setup is installed: `winget install --id JRSoftware.InnoSetup -e`
@@ -36,7 +53,7 @@ makes the installer too if Inno Setup is installed: `winget install --id JRSoftw
 - **Squad missions:** fifteen of them, three to a chapter, on six small maps. You and five others have a list of orders: destroy, eliminate, take, free, hold, get away. Nobody is replaced on either side, the guards do not know you are there until you are seen or heard, and the story moves on with each one. Each earns a perk for the big battles: some are always on, others you call for with T, such as naval guns, a bomber flight or a tank
 - **Medals:** three on every squad mission, for staying unseen, losing nobody and quick work. Each is worth a supply
 - **Music:** a theme in the menus, a quiet pulse while you are unnoticed, and something faster when you are not
-- **Campaign:** five chapters of twelve territories, with a story told as you go. To reach a chapter's headquarters, hold eight places and finish its squad missions. A failed attack keeps the ground it won. The enemy only strikes back after a defeat, and scouts warn you first. Seven kinds of battle to attack in and three to defend in. Five difficulty levels, changeable between battles; the enemy also gets better with every chapter
+- **Campaign:** five chapters of twelve territories, with a story told as you go. Each chapter has a plan of eleven steps, battles and squad missions in the order of the story, ending at the enemy headquarters; three more places are optional. A failed attack keeps the ground it won. The enemy only strikes back after a defeat, and scouts warn you first. Seven kinds of battle to attack in and three to defend in. Five difficulty levels, changeable between battles; the enemy also gets better with every chapter
 - **Classes:** assault, medic, engineer and recon, each with weapons, sights, attachments and paint to unlock
 - **Map editor:** lay out your own battlefield from the main menu, then save and play it
 - **Vehicles:** scout car, truck, carrier, tank, flak gun, gunship, transport helicopter, fighter, strike plane, landing boat, patrol boat

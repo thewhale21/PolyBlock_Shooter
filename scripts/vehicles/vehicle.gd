@@ -56,11 +56,6 @@ var crew: Array = []
 var claims: Array = []
 var guns: Array[VehicleGun] = []
 
-# Orders from the player when aboard
-var player_aim: Vector3 = Vector3.ZERO
-var player_fire: bool = false
-var player_alt: bool = false
-
 # AI driver
 var departed: bool = false
 var claimed_at: float = -1.0
@@ -86,9 +81,9 @@ var ready_since: float = 0.0
 
 ## What last hurt it, for the self-test and for bug reports.
 var last_harm: String = ""
-# Marked by the other side until this time; the flag says whether the player did it.
+# Marked by the other side until this time, and the player who did it.
 var marked_until: float = -1.0
-var marked_by_player: bool = false
+var marked_by: Soldier = null
 
 # Presentation only
 var render_pos: Vector3 = Vector3.ZERO

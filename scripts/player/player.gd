@@ -193,26 +193,9 @@ func _stand_at(where: Vector3) -> void:
 
 
 func _take_kit() -> void:
-	var job: Dictionary = Progress.info(loadout["class"])
-	var ids: Array = [loadout["guns"], loadout["sidearms"]]
-	if job["launcher"]:
-		ids.append("launcher")
-	battle.soldiers.give_kit(soldier, ids, int(job["frags"]))
-	var main_gun: WeaponDef = battle.arsenal.weapons[loadout["guns"]].fitted(loadout)
-	if loadout["class"] == "assault":
-		main_gun.reserve = int(float(main_gun.reserve) * 1.5)
-	soldier.weapons[0] = WeaponState.new(main_gun)
-	soldier.calling = loadout["class"]
-	soldier.gear = loadout["gear"]
-	soldier.gear_left = _gear_count()
+	Progress.arm(battle, soldier, loadout)
 	smoke_grenades = loadout["smoke"]
 	arms.customise(loadout["guns"], loadout)
-
-
-func _gear_count() -> int:
-	if soldier.gear == "launcher":
-		return 0
-	return 1 if soldier.gear == "beacon" else 3
 
 
 ## A medic has brought the player round where they fell, with the weapons they had, loaded and ready.
@@ -271,6 +254,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		lamp_on = not lamp_on
 		sound.play_ui("click", 1.3, -8.0)
 	elif event.is_action_pressed("swap") and soldier.vehicle != null:
+		if battle.remote != null:
+			battle.remote.ask("swap")
+			return
 		battle.vehicles.swap_seat(soldier)
 		_show_gun()
 		sound.play_ui("switch", 0.8, -8.0)
@@ -365,6 +351,9 @@ func _work_held(delta: float) -> void:
 			held = ""
 			var at: Vector3 = camera.global_position
 			_show_gun()
+			if battle.remote != null:
+				battle.remote.ask("cooked")
+				return
 			battle.projectiles.explode(at, ProjectileSystem.GRENADE_BLAST, ProjectileSystem.GRENADE_DAMAGE * 2.0, soldier, "Grenade", ProjectileSystem.GRENADE_PIERCE)
 		return
 	if grenade_wait <= 0.0:
@@ -565,6 +554,8 @@ func free_from_trap() -> bool:
 			if not battle.line_clear(spot + Vector3(0.0, 0.2, 0.0), spot + Vector3(0.0, 2.0, 0.0)):
 				continue
 			freed_at = battle.now
+			if battle.remote != null:
+				battle.remote.ask("unstuck")
 			soldier.prone = false
 			soldier.crouching = false
 			_stand_at(spot)
@@ -715,6 +706,14 @@ func _use_vehicle() -> void:
 		return
 	if soldier.vehicle == null and (_help_up() or not task.is_empty()):
 		return
+	if battle.remote != null:
+		# The server decides, and answers with `take_place` or `step_out`.
+		var close: Vehicle = battle.vehicles.usable_near(soldier, 2.2)
+		if soldier.vehicle != null:
+			battle.remote.ask("out")
+		elif close != null:
+			battle.remote.ask("enter", [close.id])
+		return
 	if soldier.vehicle != null:
 		var ride: Vehicle = soldier.vehicle
 		var bailing: bool = ride.airborne()
@@ -724,21 +723,45 @@ func _use_vehicle() -> void:
 			# There is nothing out there to land on.
 			sound.play_ui("click", 0.6, -4.0)
 			return
-		look_pitch = 0.0
 		battle.vehicles.leave(soldier)
-		global_position = soldier.pos + Vector3(0.0, 0.2, 0.0)
-		prev_position = global_position
-		velocity = ride.velocity() * 0.6 if bailing else Vector3.ZERO
-		eye_height = 1.62
-		collider.disabled = false
-		ads = 0.0
-		_show_gun()
+		step_out(ride.velocity() * 0.6 if bailing else Vector3.ZERO)
 	else:
 		var v: Vehicle = battle.vehicles.usable_near(soldier, 2.2)
 		if v == null:
 			return
 		board(v, v.crew.find(null))
 	sound.play_ui("switch", 0.7, -5.0)
+
+
+## On foot again, wherever the soldier is now.
+func step_out(push: Vector3) -> void:
+	look_pitch = 0.0
+	global_position = soldier.pos + Vector3(0.0, 0.2, 0.0)
+	prev_position = global_position
+	velocity = push
+	eye_height = 1.62
+	collider.disabled = false
+	ads = 0.0
+	_show_gun()
+
+
+## Told by the server that this is their seat now.
+func take_place(v: Vehicle, seat: int) -> void:
+	if soldier.vehicle == null:
+		board(v, seat)
+	else:
+		battle.vehicles.vacate(soldier)
+		battle.vehicles.enter(soldier, v, seat)
+		_show_gun()
+	sound.play_ui("switch", 0.7, -5.0)
+
+
+## Put somewhere by the server, which did not believe the way they got where they were.
+func put_back(where: Vector3) -> void:
+	if soldier.vehicle == null:
+		global_position = where + Vector3(0.0, 0.1, 0.0)
+		prev_position = global_position
+		velocity = Vector3.ZERO
 
 
 ## Flying beyond the ground that can be walked on.
@@ -780,7 +803,10 @@ func _help_up() -> bool:
 	var f: Dictionary = battle.rescue.nearest(soldier, 2.8)
 	if f.is_empty():
 		return false
-	battle.rescue.revive(f, soldier)
+	if battle.remote != null:
+		battle.remote.ask("help")
+	else:
+		battle.rescue.revive(f, soldier)
 	arms.toss()
 	sound.play_ui("mend", 1.1, -3.0)
 	return true
@@ -848,10 +874,10 @@ func _operate_vehicle(delta: float) -> void:
 	global_position = v.pos
 	velocity = Vector3.ZERO
 	var g: VehicleGun = mounted_gun()
-	v.player_fire = false
-	v.player_alt = active and Input.is_action_pressed("grenade")
+	soldier.trigger = false
+	soldier.trigger_alt = active and Input.is_action_pressed("grenade")
 	if g != null and active:
-		v.player_fire = Input.is_action_pressed("fire") if g.weapon.def.auto else Input.is_action_just_pressed("fire")
+		soldier.trigger = Input.is_action_pressed("fire") if g.weapon.def.auto else Input.is_action_just_pressed("fire")
 		var aim: Vector3 = -camera.global_transform.basis.z
 		var from: Vector3 = camera.global_position
 		# Start past our own hull, so the aim point is never behind the muzzle.
@@ -859,9 +885,11 @@ func _operate_vehicle(delta: float) -> void:
 		var far: Vector3 = from + aim * 500.0
 		if not ground.is_empty():
 			far = ground["position"]
-		v.player_aim = far
+		soldier.aim_at = far
 		if Input.is_action_just_pressed("reload"):
 			g.weapon.start_reload()
+			if battle.remote != null:
+				battle.remote.reload_gun = true
 	# Pull the camera in when a wall or hill is in the way.
 	var top: Vector3 = v.pos + Vector3(0.0, v.def.size.y + 1.7, 0.0)
 	var back: Vector3 = Basis.from_euler(Vector3(look_pitch, look_yaw, 0.0)).z
@@ -966,9 +994,7 @@ func _let_fly(speed: float) -> void:
 	soldier.grenades -= 1
 	grenade_wait = 0.9
 	var aim: Basis = Basis.from_euler(Vector3(look_pitch + 0.12, look_yaw, 0.0))
-	battle.projectiles.throw_grenade(soldier, camera.global_position - aim.z * 0.4, -aim.z * speed + velocity * 0.5, smoke_grenades)
-	if not smoke_grenades:
-		battle.projectiles.live[battle.projectiles.live.size() - 1].life = maxf(0.05, FUSE - cooked)
+	battle.projectiles.throw_grenade(soldier, camera.global_position - aim.z * 0.4, -aim.z * speed + velocity * 0.5, smoke_grenades, -1.0 if smoke_grenades else maxf(0.05, FUSE - cooked))
 	cooked = 0.0
 
 
@@ -981,7 +1007,7 @@ func _handle_resupply() -> void:
 			w.reserve = w.def.reserve
 		soldier.grenades = maxi(soldier.grenades, 3)
 		if soldier.gear != "launcher":
-			soldier.gear_left = _gear_count()
+			soldier.gear_left = Progress.carried(soldier.gear)
 
 
 ## A tap spots the enemy; letting go of the open wheel gives the order pointed at. The middle cancels.
@@ -1105,6 +1131,8 @@ func _melee() -> void:
 			least = gap
 			best = s
 	if best != null:
+		if battle.remote != null:
+			battle.remote.ask("strike", [best.id, aim])
 		battle.soldiers.hurt(best, 120.0, soldier, aim * 4.0 + Vector3(0.0, 1.0, 0.0), "Rifle butt", false)
 		sound.play_ui("stab", 1.0, -4.0)
 		shake = maxf(shake, 0.25)

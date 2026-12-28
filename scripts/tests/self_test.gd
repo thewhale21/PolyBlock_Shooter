@@ -15,13 +15,13 @@ const BATTLES: Array = [
 	{"map": "harrow_valley", "mode": "frontline", "seconds": 60.0},
 	{"map": "thornwood", "mode": "sabotage", "seconds": 60.0},
 	{"map": "ironworks", "mode": "flashpoint", "seconds": 60.0},
-	{"map": "millfield", "mode": "assault", "seconds": 40.0},
-	{"map": "whitestone_quarry", "mode": "sabotage", "seconds": 40.0},
-	{"map": "oldhaven", "mode": "breakthrough", "seconds": 40.0},
-	{"map": "redstone_canyon", "mode": "conquest", "seconds": 40.0},
-	{"map": "tel_amara", "mode": "breakthrough", "seconds": 40.0},
-	{"map": "eagle_redoubt", "mode": "assault", "seconds": 40.0},
-	{"map": "garden_quarter", "mode": "conquest", "seconds": 40.0},
+	{"map": "millfield", "mode": "assault", "seconds": 75.0},
+	{"map": "whitestone_quarry", "mode": "sabotage", "seconds": 75.0},
+	{"map": "oldhaven", "mode": "breakthrough", "seconds": 75.0},
+	{"map": "redstone_canyon", "mode": "conquest", "seconds": 75.0},
+	{"map": "tel_amara", "mode": "breakthrough", "seconds": 75.0},
+	{"map": "eagle_redoubt", "mode": "assault", "seconds": 75.0},
+	{"map": "garden_quarter", "mode": "conquest", "seconds": 75.0},
 ]
 const TOUR_SECONDS: float = 7.0
 
@@ -62,6 +62,14 @@ var training_skips: int = 0
 var bag_check: bool = false
 var bounds_step: int = 0
 var bounds_problem: String = ""
+## Playing over a network, with both ends in this one program.
+var server: GameServer = null
+var client: GameClient = null
+var online_from: Vector3 = Vector3.ZERO
+var online_step: int = 0
+var online_since: float = 0.0
+var online_trouble: String = ""
+var page_trouble: String = "not tried"
 
 
 func run() -> void:
@@ -69,7 +77,7 @@ func run() -> void:
 	Engine.time_scale = 4.0
 	Engine.physics_ticks_per_second = 240
 	Engine.max_physics_steps_per_frame = 32
-	print("Self-test running, about six minutes...")
+	print("Self-test running, about five minutes...")
 	_next()
 
 
@@ -91,6 +99,8 @@ func _next() -> void:
 		_begin_tour(stage == BATTLES.size() + 1)
 	elif stage == BATTLES.size() + 2:
 		_begin_training()
+	elif stage == BATTLES.size() + 3:
+		_begin_online()
 	else:
 		_finish()
 
@@ -166,6 +176,9 @@ func _on_killed(_victim: Soldier, _killer: Soldier, _label: String, _headshot: b
 
 
 func _physics_process(delta: float) -> void:
+	if stage == BATTLES.size() + 3 and server != null:
+		_online_tick()
+		return
 	if battle == null:
 		return
 	if battle.now > 5.0:
@@ -296,6 +309,155 @@ func _check_loadout(panel: LoadoutPanel) -> void:
 	_check("Loadout screen", seen > 25 and silent.is_empty(), "%d cards%s" % [seen, "" if silent.is_empty() else ", no effect listed for " + ", ".join(silent)])
 
 
+# --- Playing with friends ------------------------------------------------------------
+
+## A real server and a real guest, talking over this PC's own network. The server gets a world of its own, so that the two
+## copies of the battlefield do not get in each other's way.
+func _begin_online() -> void:
+	if world != null:
+		world.queue_free()
+	world = null
+	battle = null
+	player = null
+	var room: SubViewport = SubViewport.new()
+	room.own_world_3d = true
+	room.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(room)
+	server = GameServer.new()
+	server.options["port"] = 24599
+	server.options["password"] = "check"
+	room.add_child(server)
+	if not server.open(Link.new()):
+		_end_online("the port could not be opened")
+		return
+	# Its settings page too, asked for the way a browser does.
+	server.file_path = "user://selftest_server.cfg"
+	server.page = ServerPage.new()
+	page_trouble = "no answer"
+	if server.page.open(server, 24598, ""):
+		var browser: HTTPRequest = HTTPRequest.new()
+		room.add_child(browser)
+		browser.request_completed.connect(_on_page_saved)
+		browser.request("http://127.0.0.1:24598/save", PackedStringArray(["X-PolyBlock: 1"]), HTTPClient.METHOD_POST, "{\"tickets\": 250, \"rotation\": \"frost_pass breakthrough night, millfield sabotage\"}")
+	else:
+		page_trouble = "the port could not be opened"
+	client = GameClient.new()
+	add_child(client)
+	client.battle_called.connect(_on_online_battle)
+	client.lost.connect(_on_online_lost)
+	client.join(Link.new(), "127.0.0.1", 24599, "check", "Tester")
+	online_since = server.clock
+
+
+func _on_page_saved(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var file: ConfigFile = ConfigFile.new()
+	var kept: bool = file.load("user://selftest_server.cfg") == OK and int(file.get_value("server", "tickets", 0)) == 250
+	page_trouble = "" if result == HTTPRequest.RESULT_SUCCESS and code == 200 and kept and server.rotation_now.size() == 2 else "answer %d, code %d: %s" % [result, code, body.get_string_from_utf8().substr(0, 200)]
+
+
+func _on_online_lost(why: String) -> void:
+	online_trouble = why
+
+
+func _on_online_battle(config: BattleConfig, mirror: Mirror) -> void:
+	world = Node3D.new()
+	add_child(world)
+	battle = Battle.new()
+	world.add_child(battle)
+	battle.remote = mirror
+	battle.start(config)
+	for view in [MapView.new(), VehicleView.new(), SoldierView.new(), Effects.new(), Sound.new()]:
+		world.add_child(view)
+		view.setup(battle)
+		if view is Effects:
+			effects = view
+		if view is Sound:
+			mirror.seated.connect(_on_online_seat.bind(view, mirror))
+	mirror.came_in.connect(_on_online_in)
+	client.loaded(battle)
+
+
+func _on_online_seat(sound: Sound, mirror: Mirror) -> void:
+	player = Player.new()
+	world.add_child(player)
+	player.setup(battle, sound)
+	player.scripted = true
+	mirror.player = player
+	mirror.ask("deploy", [battle.base_position(battle.soldiers.player.team), Progress.kit("assault"), -1, 0])
+
+
+func _on_online_in(where: Vector3, _ride: Vehicle, _seat: int) -> void:
+	player.loadout = Progress.kit("assault")
+	player.deploy(where, "ar")
+	online_from = where
+	online_step = 2
+	online_since = server.clock
+
+
+func _online_tick() -> void:
+	var waited: float = server.clock - online_since
+	if online_trouble != "":
+		_end_online(online_trouble)
+		return
+	if online_step == 0:
+		if client.leads():
+			var config: BattleConfig = BattleConfig.new()
+			config.soldiers = [16, 16]
+			config.rng_seed = 9
+			client.start(config)
+			online_step = 1
+			online_since = server.clock
+		elif waited > 20.0:
+			_end_online("nobody got in")
+	elif online_step == 1 and waited > 30.0:
+		_end_online("no place in the battle")
+	elif online_step == 2:
+		if waited > 1.0:
+			Input.action_press("forward")
+		if waited > 4.0:
+			Input.action_release("forward")
+			Input.action_press("fire")
+		if waited > 6.0:
+			Input.action_release("fire")
+			online_step = 3
+	elif online_step == 3 and waited > 14.0:
+		_judge_online()
+
+
+func _judge_online() -> void:
+	var there: Battle = server.battle
+	var me: Soldier = battle.soldiers.player
+	var same: Soldier = there.soldiers.all[me.id]
+	var apart: float = 0.0
+	var differ: int = 0
+	for s in battle.soldiers.all:
+		var other: Soldier = there.soldiers.all[s.id]
+		if s.alive != other.alive:
+			differ += 1
+		elif s.alive and s.vehicle == null:
+			apart = maxf(apart, s.pos.distance_to(other.pos))
+	var walked: float = me.pos.distance_to(online_from)
+	var fired: int = there.seat_of(same).tally.shots if there.seat_of(same) != null else 0
+	var good: bool = walked > 6.0 and me.pos.distance_to(same.pos) < 1.5 and fired > 3 and apart < 6.0 and differ < 3
+	_check("Playing with friends", good, "walked %d m, %d shots reached the server, soldiers at most %.1f m apart, %d alive on one side only" % [int(walked), fired, apart, differ])
+	_end_online("")
+
+
+func _end_online(why: String) -> void:
+	_check("Server settings page", page_trouble == "", "settings saved and read back" if page_trouble == "" else page_trouble)
+	if why != "":
+		_check("Playing with friends", false, why)
+	Input.action_release("forward")
+	Input.action_release("fire")
+	if client != null:
+		client.leave()
+		client.queue_free()
+	client = null
+	server.get_parent().queue_free()
+	server = null
+	_next()
+
+
 # --- Training -----------------------------------------------------------------------
 
 ## Sets up every step in turn and skips on, which is enough to show that they all work.
@@ -416,6 +578,9 @@ func _check_screens() -> void:
 	var war: Campaign = Campaign.new()
 	war.keep = false
 	war.begin(Campaign.STANDARD)
+	# The plan begins with a squad mission; this is about a battle.
+	for m in war.missions():
+		war.missions_done.append(m["id"])
 	var target: String = ""
 	for t in war.territories():
 		if target == "" and war.can_attack(t["id"]):
@@ -663,7 +828,7 @@ func _tour_start(kind: String) -> void:
 		if not battle.gadgets.use(player.soldier):
 			tour_results.append("mine was not laid")
 		battle.gadgets.start_smoke(open + Vector3(6.0, 0.0, 0.0))
-		battle.gadgets.next_strike = 0.0
+		battle.gadgets.next_strike = [0.0, 0.0]
 		for order in Leadership.MENU:
 			battle.leadership.give(order[1], open + Vector3(0.0, 0.0, -90.0))
 		# An order given while looking at an objective sends the squad there.

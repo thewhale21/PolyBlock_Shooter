@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>PolyBlock Server</title>
+<style>
+:root{color-scheme:dark;--ink:#0b0f11;--panel:#11161a;--raised:#20282b;--hover:#323d42;--line:#2a3236;--paper:#f2f0e0;--muted:#a3b0ad;--accent:#f7ab3d;--south:#5aa9dc;--north:#e58148;--bad:#fa8066}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--paper);font:16px/1.45 Bahnschrift,"DIN Alternate","Roboto Condensed","Segoe UI",Arial,sans-serif;padding-bottom:84px}
+main{max-width:1080px;margin:0 auto;padding:24px 20px}
+h1{font-size:32px;margin:0;font-weight:700;overflow-wrap:anywhere}
+h2{font-size:22px;margin:0 0 4px}
+h3{font-size:16px;margin:22px 0 8px;color:var(--accent)}
+p{margin:0 0 12px;color:var(--muted);max-width:75ch}
+section{background:var(--panel);border:1px solid var(--line);padding:20px;margin-top:16px}
+button,select,input{font:inherit;color:inherit;min-height:38px;border:1px solid transparent;border-radius:2px;background:var(--raised);padding:6px 12px}
+button{cursor:pointer}button:hover:not(:disabled){background:var(--hover)}button:disabled{opacity:.4;cursor:default}
+button.main{background:var(--accent);color:#171208;font-weight:700}button.main:hover:not(:disabled){background:#ffc265}
+input[type=text],input[type=password],input[type=number]{background:var(--ink);border-color:var(--line);width:100%}
+input[type=checkbox]{min-height:0;width:18px;height:18px;accent-color:var(--accent);margin:0;flex:none}
+input[type=range]{padding:0;min-height:0;width:100%;accent-color:var(--accent);background:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:grid;grid-template-columns:minmax(150px,230px) minmax(0,1fr) 52px;gap:12px;align-items:center;margin:8px 0}
+.row select,.row input:not([type=range]){grid-column:2/4}
+.row output{text-align:right;font-variant-numeric:tabular-nums}
+.row small{grid-column:2/4;color:var(--muted);margin-top:-6px}
+.tick{display:flex;gap:10px;align-items:center;margin:8px 0;cursor:pointer}
+.ticks{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));column-gap:16px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));column-gap:40px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.now{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px}
+.big{font-size:20px}
+.person{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:6px 0}
+.person button{min-height:30px;padding:2px 10px}
+.south{color:var(--south)}.north{color:var(--north)}.soft{color:var(--muted)}
+ol{list-style:none;margin:12px 0;padding:0}
+li{display:grid;grid-template-columns:28px minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,.8fr) minmax(0,.9fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+li.on{box-shadow:inset 3px 0 var(--accent);padding-left:8px}
+li select{width:100%;min-width:0}
+li .bar{gap:4px;flex-wrap:nowrap}li .bar button{padding:6px 10px}
+#foot{position:fixed;inset:auto 0 0 0;background:#0b0f11f5;border-top:1px solid var(--line);padding:12px 20px}
+#foot div{max-width:1040px;margin:0 auto;display:flex;gap:14px;align-items:center}
+#said{color:var(--muted);flex:1;min-width:0}
+#gone{background:#3a1c16;color:#ffd2c7;padding:12px 20px;text-align:center}
+[hidden]{display:none!important}
+@media(max-width:760px){li{grid-template-columns:1fr 1fr}li>span{display:none}li .bar{grid-column:1/3;flex-wrap:wrap}.row{grid-template-columns:1fr 48px}.row>:first-child{grid-column:1/3}.row small,.row select,.row input:not([type=range]){grid-column:1/3}}
+</style>
+</head>
+<body>
+<div id="gone" role="alert" hidden>The server is not answering. If it has been stopped, start it again and this page carries on.</div>
+<main>
+<h1 id="title">PolyBlock Server</h1>
+<p id="join"></p>
+<section aria-label="What is happening now">
+  <div class="now">
+    <div><div class="big" id="battle"></div><p id="state"></p>
+      <div class="bar"><button id="skip">End this battle</button></div></div>
+    <div><div class="big" id="count"></div><div id="people"></div></div>
+  </div>
+</section>
+<section>
+  <h2>Battles</h2>
+  <p>The server goes down this list and starts again at the top. It waits while nobody is here.</p>
+  <label class="tick"><input type="checkbox" data-key="playlist"><span>Go through the list by itself. Without this, whoever joined first chooses every battle.</span></label>
+  <label class="tick"><input type="checkbox" data-key="shuffle"><span>Pick from the list at random</span></label>
+  <ol id="list"></ol>
+  <div class="bar"><button id="add">Add a battle</button><button id="every">Add every map</button><button id="clear">Clear the list</button></div>
+</section>
+<section>
+  <h2>Rules</h2>
+  <p>These hold for every battle on the list.</p>
+  <div class="two"><div id="rules"></div><div id="sides"></div></div>
+</section>
+<section>
+  <h2>AI</h2>
+  <div class="two"><div id="ai"></div><div id="aim"></div></div>
+  <h3>Vehicles</h3><div class="ticks" id="vehicles"></div>
+  <h3>Weapons the AI may carry</h3><div class="ticks" id="weapons"></div>
+</section>
+<section>
+  <h2>Players</h2>
+  <div class="two"><div id="who"></div><div>
+  <label class="tick"><input type="checkbox" data-key="same_side"><span>Everybody fights for the South, against the AI</span></label>
+  <p>Without this, people pick a side and can fight each other.</p></div></div>
+</section>
+<section>
+  <h2>Connection</h2>
+  <p>These count from the next time the server starts.</p>
+  <div class="two"><div id="net"></div><div>
+  <label class="tick"><input type="checkbox" data-key="open_router"><span>Ask the router to let players in from the internet</span></label>
+  <label class="tick"><input type="checkbox" data-key="page"><span>Offer this page. Once it is off, only server.cfg can turn it back on.</span></label></div></div>
+</section>
+</main>
+<div id="foot"><div><span id="said" role="status"></span><button id="undo" disabled>Undo changes</button><button class="main" id="save" disabled>Save</button></div></div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let all=null,opts={},list=[],dirty=false,playing="";
+const HOURS=["day","dusk","night"],SKY=["clear","overcast","fog","rain","storm","snow"];
+const make=(kind,text,more)=>{const e=document.createElement(kind);if(text!==undefined)e.textContent=text;return Object.assign(e,more||{})};
+async function ask(path,body){
+  const r=await fetch(path,body===undefined?{}:{method:"POST",headers:{"X-PolyBlock":"1","Content-Type":"application/json"},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error(await r.text());return r.json();
+}
+const words=b=>[b.map,b.mode].concat(b.hour?[b.hour<0?"anytime":HOURS[b.hour]]:[],b.weather?[b.weather<0?"anyweather":SKY[b.weather]]:[]).join(" ");
+function changed(){dirty=true;$("save").disabled=$("undo").disabled=false;$("said").textContent="Changes not saved yet";plays()}
+function picker(options,value,set,label){
+  const s=make("select");s.setAttribute("aria-label",label);
+  for(const [v,t] of options)s.append(make("option",t,{value:v}));
+  s.value=String(value);s.onchange=()=>{set(s.value);changed()};return s;
+}
+function choice(where,key,label,names){
+  const r=make("label","",{className:"row"});r.append(make("span",label),picker(names.map((n,i)=>[i,n]),opts[key],v=>opts[key]=+v,label));$(where).append(r);
+}
+function slider(where,key,label,step,note){
+  const [low,high]=all.limits[key],r=make("label","",{className:"row"}),out=make("output",opts[key]);
+  const i=make("input",undefined,{type:"range",min:low,max:high,step});i.value=opts[key];
+  i.oninput=()=>{opts[key]=+i.value;out.textContent=i.value;changed()};
+  r.append(make("span",label),i,out);if(note)r.append(make("small",note));$(where).append(r);
+}
+function field(where,key,label,kind,note){
+  const r=make("label","",{className:"row"}),i=make("input",undefined,{type:kind,value:opts[key],maxLength:40,autocomplete:"off"});
+  if(kind=="number")[i.min,i.max]=all.limits[key];
+  i.oninput=()=>{opts[key]=kind=="number"?+i.value:i.value;changed()};
+  r.append(make("span",label),i);if(note)r.append(make("small",note));$(where).append(r);
+}
+function ticks(where,key,things){
+  const off=new Set(opts[key].split(",").map(s=>s.trim()).filter(Boolean));
+  for(const t of things){
+    const l=make("label","",{className:"tick"}),i=make("input",undefined,{type:"checkbox",checked:!off.has(t.id)});
+    i.onchange=()=>{i.checked?off.delete(t.id):off.add(t.id);opts[key]=[...off].join(", ");changed()};
+    l.append(i,make("span",t.name));$(where).append(l);
+  }
+}
+function drawList(){
+  const box=$("list");box.replaceChildren();
+  list.forEach((b,i)=>{
+    const li=make("li");li.dataset.words=words(b);
+    const move=(d)=>{list.splice(i+d,0,list.splice(i,1)[0]);drawList();changed();const n=box.children[i+d];n&&n.querySelectorAll("button")[d<0?1:2].focus()};
+    const bar=make("div","",{className:"bar"});
+    bar.append(make("button","Play now",{className:"play",onclick:()=>act({what:"play",entry:words(b)})}),
+      make("button","↑",{disabled:!i,ariaLabel:"Move up",onclick:()=>move(-1)}),make("button","↓",{disabled:i==list.length-1,ariaLabel:"Move down",onclick:()=>move(1)}),
+      make("button","Remove",{onclick:()=>{list.splice(i,1);drawList();changed()}}));
+    const set=(k,num)=>v=>{b[k]=num?+v:v;li.dataset.words=words(b)};
+    li.append(make("span",i+1,{className:"soft"}),picker(all.maps.map(m=>[m.id,m.name]),b.map,set("map"),"Map"),picker(all.modes.map(m=>[m.id,m.name]),b.mode,set("mode"),"Mode"),
+      picker(all.words.hours.map((n,k)=>[k,n]).concat([[-1,"Any time"]]),b.hour,set("hour",1),"Time of day"),picker(all.words.weathers.map((n,k)=>[k,n]).concat([[-1,"Any weather"]]),b.weather,set("weather",1),"Weather"),bar);
+    box.append(li);
+  });
+  $("clear").disabled=!list.length;plays();
+}
+function plays(){for(const li of $("list").children)li.classList.toggle("on",playing!==""&&li.dataset.words===playing)}
+function draw(){
+  opts={...all.options};list=all.rotation.map(b=>({...b}));dirty=false;$("save").disabled=$("undo").disabled=true;
+  for(const id of ["rules","sides","ai","aim","vehicles","weapons","who","net"])$(id).replaceChildren();
+  for(const i of document.querySelectorAll("[data-key]")){i.checked=opts[i.dataset.key];i.onchange=()=>{opts[i.dataset.key]=i.checked;changed()}}
+  slider("rules","tickets","Reinforcements each",50);slider("rules","minutes","Time limit, minutes",5);slider("rules","objectives","Most objectives",1,"Maps with fewer use all they have.");
+  slider("rules","respawn","Wait after dying, seconds",1);slider("rules","wait","Between battles, seconds",5);
+  slider("sides","south_soldiers","South soldiers",2,"People take the place of AI soldiers.");slider("sides","north_soldiers","North soldiers",2);
+  choice("sides","south_army","South army",all.words.armies);choice("sides","north_army","North army",all.words.armies);
+  choice("ai","skill","Skill",all.words.skill);choice("ai","temper","How they play",all.words.temper);choice("ai","crews","Vehicle crews",all.words.crews);
+  slider("aim","south_accuracy","South accuracy, %",5);slider("aim","north_accuracy","North accuracy, %",5,"The AI against the larger group of people also gets a little stronger by itself.");
+  ticks("vehicles","no_vehicles",all.vehicles);ticks("weapons","no_weapons",all.weapons);
+  field("who","name","Server name","text");field("who","password","Password to join","text","Empty lets in anybody who has the address.");slider("who","players","Most players",1);
+  field("net","port","Port for players","number","UDP");field("net","page_port","Port of this page","number","TCP");
+  field("net","page_password","Password for this page","text","Empty: this page only opens on this PC. With a password, it also opens from other PCs on your network.");
+  $("join").textContent=all.join;$("title").textContent=opts.name;drawList();
+}
+async function act(what){
+  try{const r=await ask("/do",what);if(r.notes.length)$("said").textContent=r.notes.join(" ");await look()}catch(e){$("said").textContent=e.message}
+}
+const clock=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+async function look(){
+  let n;try{n=await ask("/now")}catch(e){$("gone").hidden=false;return}
+  if(!$("gone").hidden){$("gone").hidden=true;if(!dirty)await load()}
+  const b=n.battle,mode=b&&all?(all.modes.find(m=>m.id==b.mode)||{name:"Squad mission"}).name:"";
+  $("battle").textContent=b?`${b.map}, ${mode}`:"No battle at the moment";
+  $("state").textContent=(b?(b.over?"It is over. ":`${clock(Math.max(0,b.time))} left. Reinforcements: South ${b.tickets[0]}, North ${b.tickets[1]}. `):"")
+    +(n.next?`Next: ${n.next}`+(n.next_in>=0?`, in ${Math.ceil(n.next_in)} seconds.`:n.people.length?".":", when somebody joins."):b?"":n.playlist?"The list is empty.":n.people.length?`${n.people[0].name} is choosing a battle.`:"Waiting for somebody to join.");
+  $("skip").textContent=b?"End this battle":"Start the next one now";$("skip").disabled=!b&&!(n.next&&n.next_in>=0);
+  $("count").textContent=`${n.people.length} of ${n.places} players`;
+  $("people").replaceChildren(...n.people.map(p=>{const d=make("div","",{className:"person"}),s=make("span",p.name+" ");
+    s.append(make("span",p.side?"North":"South",{className:p.side?"north":"south"}));d.append(s,make("button","Remove",{ariaLabel:"Remove "+p.name,onclick:()=>act({what:"remove",id:p.id})}));return d}));
+  playing=b?b.entry:"";plays();
+}
+async function load(){all=await ask("/all");draw()}
+$("skip").onclick=()=>act({what:"skip"});
+$("add").onclick=()=>{list.push(list.length?{...list[list.length-1]}:{map:all.maps[0].id,mode:"conquest",hour:0,weather:0});drawList();changed()};
+$("every").onclick=()=>{const from=list.length;all.maps.forEach((m,i)=>list.push({map:m.id,mode:all.modes[(from+i)%all.modes.length].id,hour:0,weather:0}));drawList();changed()};
+$("clear").onclick=()=>{list=[];drawList();changed()};
+$("undo").onclick=async()=>{await load();$("said").textContent=""};
+$("save").onclick=async()=>{
+  if(list.length>100){$("said").textContent="The list can hold 100 battles.";return}
+  $("save").disabled=true;
+  try{const r=await ask("/save",{...opts,rotation:list.map(words).join(", ")});await load();$("said").textContent=["Saved."].concat(r.notes).join(" ");look()}
+  catch(e){$("said").textContent="Not saved: "+e.message;$("save").disabled=false}
+};
+addEventListener("beforeunload",e=>{if(dirty)e.preventDefault()});
+(async()=>{try{await load()}catch(e){$("gone").hidden=false}await look();setInterval(look,2000)})();
+</script>
+</body>
+</html>

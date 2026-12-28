@@ -5,6 +5,8 @@ extends RefCounted
 
 ## What the player has just marked, in words.
 signal reported(what: String)
+## The same for everybody who is a person.
+signal spotted(by: Soldier, what: String)
 
 const REACH: float = 320.0
 const CONE: float = 0.075
@@ -14,7 +16,8 @@ const CALL_TIME: float = 5.0
 const MOST: int = 4
 
 var battle: Battle
-var next_look: float = 0.0
+## When each player may look again, by soldier id.
+var next_look: Dictionary = {}
 
 
 func _init(owner_battle: Battle) -> void:
@@ -24,9 +27,12 @@ func _init(owner_battle: Battle) -> void:
 ## Marks enemies in sight close to where the player is looking. Returns how many are marked now that were not before,
 ## or -1 when nobody was found.
 func look(from: Vector3, aim: Vector3, by: Soldier) -> int:
-	if battle.now < next_look:
+	if battle.now < float(next_look.get(by.id, 0.0)):
 		return 0
-	next_look = battle.now + 0.45
+	next_look[by.id] = battle.now + 0.45
+	if battle.remote != null:
+		battle.remote.ask("spot", [from, aim])
+		return 0
 	var found: Array = []
 	for s: Soldier in battle.soldiers.all:
 		if not s.alive or s.team == by.team or s.sheltered:
@@ -61,23 +67,27 @@ func look(from: Vector3, aim: Vector3, by: Soldier) -> int:
 			if target is Vehicle:
 				worst = "Enemy " + str(target.def.title).to_lower()
 		target.marked_until = battle.now + (VEHICLE_TIME if target is Vehicle else SOLDIER_TIME) * (1.7 if by.calling == "recon" else 1.0) * (2.0 if battle.config.perks.has("scouts") else 1.0)
-		target.marked_by_player = true
+		target.marked_by = by
 	if seen == 0:
 		return -1
 	if fresh > 0:
-		reported.emit(worst + " spotted")
-		battle.tally.add(10 * fresh, "Enemy spotted" if fresh == 1 else "%d enemies spotted" % fresh)
+		spotted.emit(by, worst + " spotted")
+		if by == battle.soldiers.player:
+			reported.emit(worst + " spotted")
+		var seat: Seat = battle.seat_of(by)
+		if seat != null:
+			seat.tally.add(10 * fresh, "Enemy spotted" if fresh == 1 else "%d enemies spotted" % fresh)
 	return fresh
 
 
 ## A friend on the player's side calls out the enemy they have just seen.
 func call_out(s: Soldier, e: Soldier) -> void:
-	if s.team != battle.config.player_team or battle.now < e.marked_until - 1.0:
+	if not battle.has_people(s.team) or battle.now < e.marked_until - 1.0:
 		return
 	if s.squad.leader == null and s.weapon().def.id != "sniper":
 		return
 	if battle.now > e.marked_until:
-		e.marked_by_player = false
+		e.marked_by = null
 	e.marked_until = battle.now + CALL_TIME
 
 

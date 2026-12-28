@@ -5,6 +5,11 @@ extends DefenceMode
 
 const FUSE: float = 45.0
 const TARGETS: int = 4
+## What can stand at a target, in turn.
+const KINDS: Array = ["ammo", "fuel", "gun", "jammer"]
+## The share of its first reinforcements the attackers get for each target, and the time.
+const REWARD_SHARE: float = 0.12
+const REWARD_TIME: float = 90.0
 
 ## In the order they come into play, from the attackers' end.
 var targets: Array = []
@@ -12,6 +17,8 @@ var blown: Array = []
 ## When each charge that has been set goes off, by objective id.
 var fuses: Dictionary = {}
 var _warned: Dictionary = {}
+## Where the thing to be destroyed stands at each target, by objective id.
+var sites: Dictionary = {}
 
 
 func setup() -> void:
@@ -31,9 +38,40 @@ func setup() -> void:
 		p.team = 1 - attacker
 		p.control = 1.0 if p.team == 0 else -1.0
 		targets.append(p)
+		_put_down(p)
 	for i in range(mini(battle.config.foothold, count - 1)):
 		blown.append(targets[i])
 		_give(targets[i])
+
+
+func kind_of(p: CapturePoint) -> String:
+	return KINDS[targets.find(p) % KINDS.size()]
+
+
+## The nearest open ground to the middle of the objective that the target fits on.
+func _put_down(p: CapturePoint) -> void:
+	var map: MapData = rules.battle.map
+	var span: Vector2 = RaidMode.SIZES[kind_of(p)]
+	for ring in range(7):
+		for turn in range(1 if ring == 0 else 8):
+			var angle: float = float(turn) * PI * 0.25
+			var x: float = p.pos.x + cos(angle) * float(ring) * 2.0
+			var z: float = p.pos.z + sin(angle) * float(ring) * 2.0
+			if not _fits(map, x, z, span):
+				continue
+			sites[p.id] = map.ground(x, z)
+			map.nav.block_rect(x, z, span.x, span.y)
+			map.vehicle_nav.block_rect(x, z, span.x, span.y)
+			return
+
+
+func _fits(map: MapData, x: float, z: float, span: Vector2) -> bool:
+	for i in [-1.0, 0.0, 1.0]:
+		for j in [-1.0, 0.0, 1.0]:
+			var at: Vector2 = Vector2(x + i * (span.x * 0.5 + 1.0), z + j * (span.y * 0.5 + 1.0))
+			if map.nav.is_blocked(at.x, at.y) or map.is_water(at.x, at.y) or absf(map.height_at(at.x, at.y) - map.height_at(x, z)) > 0.7:
+				return false
+	return true
 
 
 ## Checked four times a second.
@@ -57,12 +95,12 @@ func _blow(p: CapturePoint) -> void:
 	_give(p)
 	var by: Soldier = battle.last_push._any_of(attacker)
 	if by != null:
-		battle.projectiles.explode(p.pos + Vector3(0.0, 0.6, 0.0), 12.0, 260.0, by, "Demolition", 700.0)
+		battle.projectiles.explode(sites.get(p.id, p.pos) + Vector3(0.0, 0.6, 0.0), 12.0, 260.0, by, "Demolition", 700.0)
 	if blown.size() >= targets.size():
 		rules.finish(attacker, "Every target was destroyed")
 		return
-	rules.tickets[attacker] += int(float(rules.initial[attacker]) * 0.25)
-	rules.time_left += 120.0
+	rules.tickets[attacker] += int(float(rules.initial[attacker]) * REWARD_SHARE)
+	rules.time_left += REWARD_TIME
 	rules.announced.emit("%s destroyed. %d left" % [p.title, targets.size() - blown.size()], attacker)
 
 
@@ -112,7 +150,13 @@ func lists(p: CapturePoint) -> bool:
 func label(p: CapturePoint) -> String:
 	if fuses.has(p.id):
 		return "charge: %d s" % int(maxf(0.0, float(fuses[p.id]) - rules.battle.now))
+	if in_play(p, 0):
+		return "set a charge" if rules.battle.config.player_team == attacker else "guard it"
 	return ""
+
+
+func shared() -> Array:
+	return ["blown", "fuses"]
 
 
 func last_stand() -> bool:
