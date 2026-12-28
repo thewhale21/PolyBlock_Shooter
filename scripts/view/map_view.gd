@@ -351,10 +351,8 @@ func _clear_litter(where: Vector3, radius: float) -> void:
 
 func _on_box_added(id: int) -> void:
 	var b: Dictionary = map.boxes[id]
-	var shape: BoxShape3D = BoxShape3D.new()
-	shape.size = b["s"]
 	var holder: CollisionShape3D = CollisionShape3D.new()
-	holder.shape = shape
+	holder.shape = _solid(b)
 	holder.position = b["c"]
 	_box_shapes[id] = holder
 	_group_bodies[b["group"]].add_child.call_deferred(holder)
@@ -538,6 +536,18 @@ func _add_water() -> void:
 
 # --- Structures --------------------------------------------------------------------
 
+## What a box of the map feels like: a box, except for rocks, which are as round as they look.
+static func _solid(b: Dictionary) -> Shape3D:
+	if b["look"] == "rock":
+		var lump: ConcavePolygonShape3D = ConcavePolygonShape3D.new()
+		lump.set_faces(Scenery.rock_faces(b))
+		lump.backface_collision = true
+		return lump
+	var shape: BoxShape3D = BoxShape3D.new()
+	shape.size = b["s"]
+	return shape
+
+
 ## One mesh and one body per structure, so breaking a wall only rebuilds that building.
 func _add_group(index: int) -> void:
 	var instance: MeshInstance3D = MeshInstance3D.new()
@@ -548,10 +558,8 @@ func _add_group(index: int) -> void:
 	body.collision_mask = 0
 	for id in map.groups[index]["boxes"]:
 		var b: Dictionary = map.boxes[id]
-		var shape: BoxShape3D = BoxShape3D.new()
-		shape.size = b["s"]
 		var holder: CollisionShape3D = CollisionShape3D.new()
-		holder.shape = shape
+		holder.shape = _solid(b)
 		holder.position = b["c"]
 		body.add_child(holder)
 		_box_shapes[id] = holder

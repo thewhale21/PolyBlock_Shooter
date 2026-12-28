@@ -182,6 +182,22 @@ func scatter_spawn(around: Vector3) -> Vector3:
 	return battle.map.ground(free.x, free.y)
 
 
+## A place to come in close to an objective that may be under attack: of a few, the one furthest from any enemy.
+func start_near(team: int, around: Vector3) -> Vector3:
+	var best: Vector3 = around
+	var most: float = -1.0
+	for i in range(8):
+		var at: Vector3 = scatter_spawn(around)
+		var room: float = 40.0
+		for s: Soldier in near_segment(at, at, 40.0):
+			if s.alive and s.team != team:
+				room = minf(room, Squad.flat_distance(s.pos, at))
+		if room > most:
+			most = room
+			best = at
+	return best
+
+
 func enemy_within(team: int, where: Vector3, radius: float) -> bool:
 	for s: Soldier in near_segment(where, where, radius):
 		if s.alive and s.team != team and Squad.flat_distance(s.pos, where) < radius:

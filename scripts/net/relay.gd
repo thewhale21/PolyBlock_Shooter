@@ -365,12 +365,12 @@ func _come_in(g: Dictionary, s: Soldier) -> void:
 	_note_stock(g, s)
 
 
-## The base, an objective that is ours and quiet, beside somebody of our own, or our own beacon.
+## The base, an objective that is ours, under attack or not, beside somebody of our own, or our own beacon.
 func _may_start(s: Soldier, where: Vector3) -> bool:
 	if Squad.flat_distance(where, battle.base_position(s.team)) < 24.0:
 		return true
 	for p in battle.rules.points:
-		if battle.rules.mode.is_friendly(p, s.team) and Squad.flat_distance(where, p.pos) < 24.0:
+		if battle.rules.mode.can_start(p, s.team) and Squad.flat_distance(where, p.pos) < 24.0:
 			return true
 	var radio: Variant = battle.gadgets.beacon_of(s)
 	if radio != null and Squad.flat_distance(where, radio) < 3.0:

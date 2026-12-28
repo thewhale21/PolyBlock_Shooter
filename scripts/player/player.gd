@@ -55,6 +55,8 @@ var loadout: Dictionary = {}
 var slide_left: float = 0.0
 ## A slide asked for while a bump had both feet off the ground still counts for a moment.
 var slide_wish: float = 0.0
+## A run counts for a moment after it ends, for a finger that goes from the sprint key to the crouch key.
+var ran_until: float = 0.0
 var vault_left: float = 0.0
 var vault_from: Vector3 = Vector3.ZERO
 var vault_top: Vector3 = Vector3.ZERO
@@ -407,8 +409,8 @@ func _physics_process(delta: float) -> void:
 	if (Input.is_action_just_pressed("crouch") or Input.is_action_just_pressed("crouch_alt")):
 		if soldier.prone:
 			soldier.prone = false
-		elif running or Input.is_action_pressed("sprint") and stick.y < -0.3:
-			slide_wish = 0.2
+		elif running or battle.now < ran_until or Input.is_action_pressed("sprint") and stick.y < -0.3:
+			slide_wish = 0.35
 	if slide_wish > 0.0:
 		slide_wish -= delta
 		if is_on_floor() and slide_left <= 0.0 and Vector2(velocity.x, velocity.z).length() > 4.5:
@@ -419,7 +421,7 @@ func _physics_process(delta: float) -> void:
 			sound.play_ui("swing", 0.55, -8.0)
 	if slide_left > 0.0:
 		slide_left -= delta
-		if not is_on_floor() and velocity.y < -4.0 or Input.is_action_just_pressed("jump") or Vector2(velocity.x, velocity.z).length() < 3.0:
+		if not is_on_floor() and velocity.y < -4.0 or Input.is_action_just_pressed("jump") or slide_left < SLIDE_TIME - 0.15 and Vector2(velocity.x, velocity.z).length() < 3.0:
 			slide_left = 0.0
 	if soldier.prone and (Input.is_action_pressed("sprint") and stick.y < -0.3 or swimming_depth() or not is_on_floor() and velocity.y < -3.0):
 		soldier.prone = false
@@ -448,6 +450,8 @@ func _physics_process(delta: float) -> void:
 			soldier.weapon().reload_left = 0.0
 	wished_run = _sprinting(stick)
 	running = sprinting and is_on_floor()
+	if running:
+		ran_until = battle.now + 0.4
 	var speed: float = WALK
 	if soldier.prone:
 		speed = CRAWL
@@ -1079,22 +1083,23 @@ func _looked_at() -> Vector3:
 	return hit["position"] if not hit.is_empty() else from + aim * 120.0
 
 
-## The objective under the crosshair: its marker, its flag or the ground around them. Null when there is none.
+## The objective under the crosshair: its marker, its flag or the ground around them, from any distance and whether or not it
+## can be taken yet. Null when there is none.
 func aimed_point() -> CapturePoint:
 	var from: Vector3 = camera.global_position
 	var aim: Vector3 = -camera.global_basis.z
 	var best: CapturePoint = null
 	var least: float = 1.0
 	for p in battle.rules.points:
-		if not battle.rules.mode.marks(p):
+		if not battle.rules.mode.marks(p) and not battle.rules.mode.lists(p):
 			continue
 		for up in [1.0, 4.0, 8.0, 11.0]:
 			var offset: Vector3 = p.pos + Vector3(0.0, up, 0.0) - from
 			var ahead: float = offset.dot(aim)
 			if ahead < 2.0:
 				continue
-			# As a share of what still counts: about three degrees, or four metres when that is more.
-			var off: float = (offset - aim * ahead).length() / maxf(4.0, ahead * 0.05)
+			# As a share of what still counts: four metres close by, and about six degrees far off, where markers are small.
+			var off: float = (offset - aim * ahead).length() / maxf(4.0, ahead * lerpf(0.05, 0.105, clampf((ahead - 50.0) / 60.0, 0.0, 1.0)))
 			if off < least:
 				least = off
 				best = p

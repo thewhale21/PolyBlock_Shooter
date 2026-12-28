@@ -858,6 +858,10 @@ func is_friendly(_p: CapturePoint, _team: int) -> bool:
 	return false
 
 
+func can_start(_p: CapturePoint, _team: int) -> bool:
+	return false
+
+
 func label(p: CapturePoint) -> String:
 	var step: Dictionary = step_of(p)
 	if float(step["fuse"]) > 0.0:

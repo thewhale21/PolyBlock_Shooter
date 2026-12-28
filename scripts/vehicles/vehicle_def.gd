@@ -34,6 +34,11 @@ var seat_open: Array = []
 var guns: Array = []
 
 
+## Whether rounds go through its sides and windows into the people inside.
+func is_soft() -> bool:
+	return armour < 4.5 and move != "plane"
+
+
 static func vec(a: Array) -> Vector3:
 	return Vector3(float(a[0]), float(a[1]), float(a[2]))
 

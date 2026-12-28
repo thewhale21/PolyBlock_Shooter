@@ -138,6 +138,8 @@ func _step(p: Projectile, dt: float) -> bool:
 		if p.blast > 0.0:
 			explode(p.pos, p.blast, p.damage, p.shooter, p.label, p.pierce)
 		return true
+	if hull != null and p.blast <= 0.0 and hull.team != p.shooter.team and _test_riders(p, hull, stop):
+		return true
 	p.pos = stop
 	if hull != null:
 		impact.emit(stop, -p.vel.normalized(), false)
@@ -177,6 +179,38 @@ func _test_vehicles(p: Projectile, from: Vector3, to: Vector3) -> Vehicle:
 	return best
 
 
+## A round that reaches a vehicle goes on into whoever sits in its way: in an open seat of any vehicle, or anywhere in one
+## without armour. Glass and thin metal take a little off it. True when somebody was hit.
+func _test_riders(p: Projectile, v: Vehicle, from: Vector3) -> bool:
+	var to: Vector3 = from + p.vel.normalized() * (v.def.size.x + v.def.size.z)
+	var best: Soldier = null
+	var best_d: float = 1.0e9
+	var best_point: Vector3 = Vector3.ZERO
+	for s in v.crew:
+		if s == null or not s.alive or not (v.def.seat_open[s.seat] or v.def.is_soft()):
+			continue
+		var pair: PackedVector3Array = Geometry3D.get_closest_points_between_segments(from, to, s.pos + Vector3(0.0, 0.25, 0.0), s.pos + Vector3(0.0, maxf(0.30, s.height() - 0.15), 0.0))
+		var d: float = from.distance_squared_to(pair[0])
+		if pair[0].distance_to(pair[1]) < BODY_RADIUS and d < best_d:
+			best = s
+			best_d = d
+			best_point = pair[0]
+	if best == null:
+		return false
+	p.pos = best_point
+	_wound(p, best, best_point, best.pos, 1.0 if v.def.seat_open[best.seat] else 0.8)
+	return true
+
+
+func _wound(p: Projectile, s: Soldier, point: Vector3, at: Vector3, share: float) -> void:
+	var head: bool = point.y > at.y + s.height() - 0.32
+	var amount: float = p.def.damage_at(p.origin.distance_to(point)) * share
+	if head:
+		amount *= 2.0
+	impact.emit(point, -p.vel.normalized(), true)
+	battle.soldiers.hurt(s, amount, p.shooter, p.vel.normalized() * 3.0, p.label, head)
+
+
 func _test_soldiers(p: Projectile, from: Vector3, to: Vector3) -> Soldier:
 	var best: Soldier = null
 	var best_d: float = 1.0e9
@@ -208,12 +242,7 @@ func _test_soldiers(p: Projectile, from: Vector3, to: Vector3) -> Soldier:
 	if best == null:
 		return null
 	if p.blast <= 0.0 and best.team != p.shooter.team:
-		var head: bool = best_point.y > best_at.y + best.height() - 0.32
-		var amount: float = p.def.damage_at(p.origin.distance_to(best_point))
-		if head:
-			amount *= 2.0
-		impact.emit(best_point, -p.vel.normalized(), true)
-		battle.soldiers.hurt(best, amount, p.shooter, p.vel.normalized() * 3.0, p.label, head)
+		_wound(p, best, best_point, best_at, 1.0)
 	return best
 
 

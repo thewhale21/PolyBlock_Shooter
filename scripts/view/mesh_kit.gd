@@ -193,6 +193,22 @@ func wheel(center: Vector3, radius: float, width: float, sides: int, tyre: Color
 
 ## A boulder: a faceted, lopsided lump filling roughly the given box.
 func rock(center: Vector3, size: Vector3, seed_value: float, color: Color) -> void:
+	var points: Array = rock_rings(center, size, seed_value)
+	var rows: int = points.size() - 1
+	var sides: int = points[0].size()
+	var kept: int = mat
+	mat = Mat.ROCK
+	for i in range(rows):
+		for k in range(sides):
+			var m: int = (k + 1) % sides
+			var tone: Color = color.lightened(0.05 * float((i * 3 + k * 5) % 4))
+			_outward(center, points[i][k] - center, points[i + 1][k] - center, points[i + 1][m] - center, tone)
+			_outward(center, points[i][k] - center, points[i + 1][m] - center, points[i][m] - center, tone)
+	mat = kept
+
+
+## The corners of a boulder in rings from bottom to top. What stops bullets and boots is made from the same ones.
+static func rock_rings(center: Vector3, size: Vector3, seed_value: float) -> Array:
 	var rows: int = 4
 	var sides: int = 7
 	var points: Array = []
@@ -206,15 +222,7 @@ func rock(center: Vector3, size: Vector3, seed_value: float, color: Color) -> vo
 				wobble = 0.95
 			loop.append(center + Vector3(cos(b) * cos(a) * size.x * 0.56, sin(a) * size.y * 0.52, sin(b) * cos(a) * size.z * 0.56) * wobble)
 		points.append(loop)
-	var kept: int = mat
-	mat = Mat.ROCK
-	for i in range(rows):
-		for k in range(sides):
-			var m: int = (k + 1) % sides
-			var tone: Color = color.lightened(0.05 * float((i * 3 + k * 5) % 4))
-			_outward(center, points[i][k] - center, points[i + 1][k] - center, points[i + 1][m] - center, tone)
-			_outward(center, points[i][k] - center, points[i + 1][m] - center, points[i][m] - center, tone)
-	mat = kept
+	return points
 
 
 ## A pitched roof: ridge along the longer horizontal side, sitting on `base`.

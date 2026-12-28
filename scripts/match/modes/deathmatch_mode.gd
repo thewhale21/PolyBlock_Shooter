@@ -46,3 +46,7 @@ func hot_zone() -> CapturePoint:
 ## Reinforcements arrive wherever their own side is gathered and safe.
 func is_friendly(p: CapturePoint, team: int) -> bool:
 	return p.counts[team] >= 3 and p.enemies_of(team) == 0
+
+
+func can_start(p: CapturePoint, team: int) -> bool:
+	return is_friendly(p, team)

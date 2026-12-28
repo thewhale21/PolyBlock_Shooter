@@ -3,6 +3,8 @@ extends RefCounted
 ## Turns the plain boxes in MapData into believable things to look at: plank crates, stacked sandbags, window frames,
 ## tiled roofs, trees. Collision stays with the boxes; nothing here affects play.
 
+## Rocks are drawn a little larger than the box the AI plans around.
+const ROCK_SWELL: float = 1.16
 const FRAME: Color = Color(0.86, 0.84, 0.78)
 
 
@@ -15,7 +17,7 @@ static func box(kit: MeshKit, b: Dictionary, color: Color) -> void:
 	if look == "sandbags":
 		_sandbags(kit, c, s, color)
 	elif look == "rock":
-		kit.rock(c, s * 1.16, c.x + c.z * 0.7, color)
+		kit.rock(c, s * ROCK_SWELL, c.x + c.z * 0.7, color)
 	elif look == "crate":
 		_crate(kit, c, s, color)
 	elif look == "container":
@@ -40,6 +42,22 @@ static func box(kit: MeshKit, b: Dictionary, color: Color) -> void:
 		kit.box(c, s, color)
 	else:
 		_masonry(kit, b, color)
+
+
+## The faces of a rock exactly as drawn, three corners each, measured from its middle.
+static func rock_faces(b: Dictionary) -> PackedVector3Array:
+	var c: Vector3 = b["c"]
+	var size: Vector3 = b["s"]
+	var rings: Array = MeshKit.rock_rings(Vector3.ZERO, size * ROCK_SWELL, c.x + c.z * 0.7)
+	var out: PackedVector3Array = PackedVector3Array()
+	for i in range(rings.size() - 1):
+		var low: Array = rings[i]
+		var high: Array = rings[i + 1]
+		for k in range(low.size()):
+			var m: int = (k + 1) % low.size()
+			for corner in [low[k], high[k], high[m], low[k], high[m], low[m]]:
+				out.append(corner)
+	return out
 
 
 static func _set_wall(kit: MeshKit, look: String) -> void:

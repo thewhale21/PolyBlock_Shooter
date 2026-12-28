@@ -302,7 +302,7 @@ func _kept_in(at: Vector2, across: Vector2, bottom: float = 18.0) -> Vector2:
 
 ## Whether the player can come in at an objective.
 func _is_open(p: CapturePoint) -> bool:
-	return battle.rules.mode.is_friendly(p, battle.config.player_team)
+	return battle.rules.mode.can_start(p, battle.config.player_team)
 
 
 ## The objectives that cannot be started from, so that it is clear where the fight is: who holds each one, and its name.
@@ -380,15 +380,19 @@ func _process(_delta: float) -> void:
 		var where: Vector3 = battle.base_position(s.team)
 		var title: String = "Start" if battle.config.mode == "raid" else "Base"
 		var usable: bool = true
+		var hot: bool = false
 		if i > 0:
 			var p: CapturePoint = battle.rules.points[i - 1]
 			where = p.pos
 			title = "%s   %s" % [char(65 + p.id), p.title]
 			usable = _is_open(p)
+			hot = p.enemies_of(s.team) > 0
+			if hot:
+				title += "   under attack"
 		b.visible = usable and not camera.is_position_behind(where)
 		b.disabled = not ready_now
 		b.text = title
-		b.modulate = Factions.color(s.team).lightened(0.55)
+		b.modulate = Color(1.0, 0.62, 0.48) if hot else Factions.color(s.team).lightened(0.55)
 		b.position = _kept_in(camera.unproject_position(where) - b.size * 0.5, b.size)
 
 
@@ -398,8 +402,11 @@ func _on_deploy(point_index: int) -> void:
 		return
 	var where: Vector3 = battle.base_position(s.team)
 	if point_index >= 0:
-		where = battle.rules.points[point_index].pos
-	deploy_requested.emit(battle.soldiers.scatter_spawn(where), _gun())
+		var p: CapturePoint = battle.rules.points[point_index]
+		if not _is_open(p):
+			return
+		where = p.pos
+	deploy_requested.emit(battle.soldiers.start_near(s.team, where), _gun())
 
 
 func _on_beacon() -> void:

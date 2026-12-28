@@ -87,5 +87,9 @@ func is_friendly(p: CapturePoint, team: int) -> bool:
 	return p != last and p.enemies_of(team) == 0 and (p.team == team or p.counts[team] >= 3)
 
 
+func can_start(p: CapturePoint, team: int) -> bool:
+	return p != last and p.team == team or is_friendly(p, team)
+
+
 func status() -> String:
 	return "%s   moves in %d s" % [hot.title, int(maxf(0.0, _moves_at - rules.battle.now))]

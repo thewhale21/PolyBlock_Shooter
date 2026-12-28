@@ -128,6 +128,11 @@ func is_friendly(p: CapturePoint, team: int) -> bool:
 	return p.team == team and p.enemies_of(team) == 0
 
 
+## Whether a person may come in at an objective. Being attacked does not close it; only losing it does.
+func can_start(p: CapturePoint, team: int) -> bool:
+	return p.team == team
+
+
 ## The side that takes ground quickly once it has cleared it, or -1.
 func clearing_side() -> int:
 	return -1
