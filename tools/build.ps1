@@ -48,7 +48,10 @@ Write-Host "Preparing project..."
 # Twice: in a fresh copy the first pass does not know every script yet and complains about it.
 $null = Invoke-Logged $Godot '--headless --path . --import' (Join-Path $logs "import.log") 900
 $said = Invoke-Logged $Godot '--headless --path . --import' (Join-Path $logs "import.log") 900
-if ($said -match $trouble) { Stop-Build "the project has errors. See logs\import.log" }
+if ($said -match $trouble) {
+    $said -split "`n" | Where-Object { $_ -match "$trouble|at: GDScript" } | ForEach-Object { Write-Host $_ }
+    Stop-Build "the project has errors. See logs\import.log"
+}
 
 Write-Host "Building..."
 $said = Invoke-Logged $Godot "--headless --path . --export-release `"Windows Desktop`" `"$exe`"" (Join-Path $logs "export.log") 900

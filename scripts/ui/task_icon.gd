@@ -10,7 +10,8 @@ const COLORS: Dictionary = {
 
 
 static func paint(on: CanvasItem, c: Vector2, r: float, kind: String, fade: float = 1.0) -> void:
-	var color: Color = Color(COLORS.get(kind, UiKit.PAPER), fade)
+	var color: Color = COLORS.get(kind, UiKit.PAPER)
+	color.a = fade
 	diamond(on, c, r * 1.35, Color(0.04, 0.05, 0.06, 0.88 * fade), color)
 	var u: float = r * 0.62
 	if kind == "kill":

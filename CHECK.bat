@@ -3,7 +3,13 @@ cd /d "%~dp0"
 call "%~dp0find_godot.bat"
 if errorlevel 1 exit /b 1
 echo Preparing project...
-"%GODOT%" --headless --path . --import > logs\import.log 2>&1
+call "%~dp0tools\prepare.bat"
+if errorlevel 1 (
+	echo A script has an error, so nothing can be tested:
+	findstr /c:"SCRIPT ERROR" /c:"at: GDScript" logs\import.log
+	pause
+	exit /b 1
+)
 if exist logs\selftest.txt del logs\selftest.txt
 echo Testing every map, mode and vehicle at high speed. This takes about three minutes...
 "%GODOT%" --headless --path . -- --selftest > logs\check.log 2>&1

@@ -433,7 +433,7 @@ func _draw_objective(camera: Camera3D, p: CapturePoint, open: bool) -> void:
 	if step.is_empty():
 		draw_arc(at, r + 1.5, 0.0, TAU, 28, Color(color, 0.9 * fade), 2.0)
 	if not step.is_empty():
-		_draw_task(at, r, step, int(gap.length()), inside, fade)
+		_draw_target(at, r, step, int(gap.length()), inside, fade)
 	else:
 		_text(at + Vector2(-40.0, r + 15.0), "%d m" % int(gap.length()), 13, Color(PAPER, 0.9 * fade), HORIZONTAL_ALIGNMENT_CENTER, 80.0)
 	if not open:
@@ -454,12 +454,13 @@ func _draw_objective(camera: Camera3D, p: CapturePoint, open: bool) -> void:
 
 ## The words beside a target on a squad mission: what to do, how far, and any clock that is running. They go above the marker,
 ## where they do not cover the target.
-func _draw_task(at: Vector2, r: float, step: Dictionary, metres: int, inside: bool, fade: float) -> void:
+func _draw_target(at: Vector2, r: float, step: Dictionary, metres: int, inside: bool, fade: float) -> void:
 	var far: String = "%d m" % metres
 	if not inside:
 		_text(at + Vector2(-40.0, r + 21.0), far, 13, Color(PAPER, 0.9 * fade), HORIZONTAL_ALIGNMENT_CENTER, 80.0)
 		return
-	var color: Color = Color(TaskIcon.COLORS[step["kind"]], fade)
+	var color: Color = TaskIcon.COLORS[step["kind"]]
+	color.a = fade
 	var over: float = -r * 1.35 - 9.0
 	_text(at + Vector2(-130.0, over), far, 13, Color(PAPER, 0.9 * fade), HORIZONTAL_ALIGNMENT_CENTER, 260.0)
 	_text(at + Vector2(-130.0, over - 17.0), RaidMode.order_of(step), 15, color, HORIZONTAL_ALIGNMENT_CENTER, 260.0)
