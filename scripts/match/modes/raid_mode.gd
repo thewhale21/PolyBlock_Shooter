@@ -22,6 +22,8 @@ const HELP_DELAY: float = 35.0
 ## Patrols this far away or less come when somebody is seen; the others keep to their round.
 const CALL_REACH: float = 95.0
 const NEVER: float = 1.0e9
+## Nobody is put down closer than this to a person, nor where a person could see it happen.
+const UNSEEN: float = 40.0
 ## Explosions this close to a target, and how many of them, do the work of a charge.
 const BLAST_REACH: float = 5.0
 const BLASTS: int = 3
@@ -53,6 +55,8 @@ var posts: Array[CapturePoint] = []
 var waves: Array = []
 var help: Array = []
 var help_at: float = -1.0
+## Groups that bar the way out once everything else is done.
+var barring: Array = []
 var deployed: bool = false
 ## Who has been in before, and who was brought round by a friend and so loses no life by it, by soldier id.
 var arrived: Dictionary = {}
@@ -111,7 +115,15 @@ static func groups_of(mission: Dictionary) -> int:
 	var n: int = mission.get("posts", []).size() + mission.get("patrols", []).size() + int(mission.get("help", 1))
 	for entry in mission["steps"]:
 		n += int(entry.get("waves", 0))
-	return n
+	return n + barring_of(mission)
+
+
+## How many groups bar the way out, where there is one to go.
+static func barring_of(mission: Dictionary) -> int:
+	for entry in mission["steps"]:
+		if entry["kind"] == "leave":
+			return int(mission.get("barring", 1))
+	return 0
 
 
 ## How many people have to be brought out.
@@ -148,6 +160,10 @@ func begin() -> void:
 			n += 1
 		if not groups.is_empty():
 			waves.append({"step": step, "groups": groups, "next": 0.0})
+	for i in range(barring_of(raid)):
+		if n < squads.size():
+			barring.append(_keep_back(squads[n]))
+		n += 1
 	_place_targets()
 	battle.soldiers.killed.connect(_on_killed)
 	battle.soldiers.shot.connect(_on_shot)
@@ -380,7 +396,7 @@ func medals() -> Array:
 
 ## Seconds within which it counts as quick.
 func par() -> float:
-	return 150.0 + 75.0 * float(steps.size())
+	return 150.0 + 75.0 * float(steps.size()) + 30.0 * float(barring_of(raid))
 
 
 ## How far soldiers see, against the usual.
@@ -737,6 +753,77 @@ func _open_stage() -> void:
 		for step in steps:
 			if is_open(step):
 				rules.announced.emit("New order. " + order_of(step), _us)
+				if step["kind"] == "leave":
+					_bar_the_way(step)
+
+
+## The way out is not free: groups take cover across it, between the squad and the place it has to reach.
+func _bar_the_way(step: Dictionary) -> void:
+	var battle: Battle = rules.battle
+	if barring.is_empty():
+		return
+	var from: Vector3 = battle.base_position(_us)
+	for seat in battle.seats:
+		if seat.soldier.alive:
+			from = seat.soldier.pos
+			break
+	var goal: Vector3 = step["point"].pos
+	var way: PackedVector2Array = battle.map.nav.find_path(from, goal)
+	if way.size() < 2:
+		way = PackedVector2Array([Vector2(from.x, from.z), Vector2(goal.x, goal.z)])
+	var count: int = barring.size()
+	for i in range(count):
+		var q: Squad = barring[i]
+		var wanted: float = 0.6 if count == 1 else lerpf(0.45, 0.8, float(i) / float(count - 1))
+		var best: Vector3 = goal
+		var least: float = NEVER
+		for k in range(5, 20):
+			var part: float = float(k) * 0.05
+			var flat: Vector2 = _along(way, part)
+			var at: Vector3 = battle.map.ground(flat.x, flat.y)
+			var cost: float = absf(part - wanted)
+			if cost < least and not _in_view(at):
+				least = cost
+				best = at
+		if least == NEVER:
+			# Nowhere on the way is out of sight, so they come from their own end instead.
+			_call_in(q, goal)
+			continue
+		_man_post(q, best, 11.0)
+		q.stroll = not alert
+		for s in q.members:
+			var to: Vector3 = from - s.pos
+			s.yaw = atan2(-to.x, -to.z)
+			s.render_yaw = s.yaw
+	rules.announced.emit(("They are cutting you off from %s" if alert else "A patrol is between you and %s") % step["name"], 1 - _us)
+
+
+## The place a share of the way along a path.
+func _along(way: PackedVector2Array, part: float) -> Vector2:
+	var total: float = 0.0
+	for i in range(way.size() - 1):
+		total += way[i].distance_to(way[i + 1])
+	var left: float = total * part
+	for i in range(way.size() - 1):
+		var leg: float = way[i].distance_to(way[i + 1])
+		if left <= leg and leg > 0.0:
+			return way[i].lerp(way[i + 1], left / leg)
+		left -= leg
+	return way[way.size() - 1]
+
+
+## Whether a person is near a place, or could see somebody appear about there.
+func _in_view(at: Vector3) -> bool:
+	for seat in rules.battle.seats:
+		var who: Soldier = seat.soldier
+		if not who.alive:
+			continue
+		if Squad.flat_distance(who.pos, at) < UNSEEN:
+			return true
+		for side in [Vector3.ZERO, Vector3(7.0, 0.0, 0.0), Vector3(-7.0, 0.0, 0.0), Vector3(0.0, 0.0, 7.0), Vector3(0.0, 0.0, -7.0)]:
+			if rules.battle.line_clear(who.eye(), at + side + Vector3(0.0, 1.5, 0.0)):
+				return true
+	return false
 
 
 # --- The squad -----------------------------------------------------------------------------

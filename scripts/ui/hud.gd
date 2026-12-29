@@ -303,6 +303,7 @@ func _draw_score() -> void:
 	for p in battle.rules.points:
 		if battle.rules.mode.lists(p):
 			listed.append(p)
+	listed.sort_custom(_by_letter)
 	var n: int = listed.size()
 	for i in range(n):
 		var p: CapturePoint = listed[i]
@@ -397,7 +398,7 @@ func _draw_point_badge(c: Vector2, p: CapturePoint, r: float, fade: float = 1.0)
 	var color: Color = Factions.color(p.team)
 	if p.is_contested() and fmod(clock, 0.6) < 0.3:
 		color = Color.WHITE
-	_text(c + Vector2(-r, r * 0.45), char(65 + p.id), int(r * 1.35), Color(color, fade), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
+	_text(c + Vector2(-r, r * 0.45), battle.rules.mode.letter(p), int(r * 1.35), Color(color, fade), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
 
 
 ## An objective's marker out in the world. It can be seen from anywhere: one that is off the screen waits at the edge, with an
@@ -849,7 +850,8 @@ func _draw_minimap(area: Rect2) -> void:
 			var tint: Color = Factions.color(v.team) if v.occupants() > 0 else Color(PAPER, 0.7)
 			draw_rect(Rect2(spot - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), tint)
 	for p in battle.rules.points:
-		if not battle.rules.mode.shows_points() and not battle.rules.mode.in_play(p, 0):
+		# Only what this battle is about. In some modes that is not every flag on the map.
+		if not battle.rules.mode.lists(p) and not battle.rules.mode.in_play(p, 0):
 			continue
 		_draw_point_badge(mid + Vector2(p.pos.x, p.pos.z) * k, p, 8.0)
 	if player.is_active():
@@ -874,7 +876,7 @@ func _draw_big_map() -> void:
 	_draw_minimap(area)
 	for p in battle.rules.points:
 		if battle.rules.mode.shows_points() or battle.config.mode == "raid" and battle.rules.mode.in_play(p, 0):
-			_text(mid + Vector2(p.pos.x, p.pos.z) * k + Vector2(-80.0, 24.0), p.title, 14, PAPER, HORIZONTAL_ALIGNMENT_CENTER, 160.0)
+			_text(mid + Vector2(p.pos.x, p.pos.z) * k + Vector2(-80.0, 24.0), p.title, 14, PAPER if battle.config.mode == "raid" or battle.rules.mode.lists(p) else Color(PAPER, 0.45), HORIZONTAL_ALIGNMENT_CENTER, 160.0)
 	for v in battle.vehicles.all:
 		if v.alive and v.team == player.soldier.team and v.occupants() == 0 and Squad.flat_distance(v.pos, battle.base_position(v.team)) > 75.0:
 			_text(mid + Vector2(v.pos.x, v.pos.z) * k + Vector2(7.0, 4.0), v.def.title, 11, Color(PAPER, 0.8))
@@ -935,6 +937,10 @@ func _draw_scores() -> void:
 			_text(Vector2(x + 28.0, line), _name(s), 15, color)
 			for k in range(3):
 				_text(Vector2(x + 200.0 + 64.0 * float(k), line), str([s.kills, s.deaths, s.captures][k]), 15, color, HORIZONTAL_ALIGNMENT_RIGHT, 64.0)
+
+
+func _by_letter(a: CapturePoint, b: CapturePoint) -> bool:
+	return battle.rules.mode.letter(a) < battle.rules.mode.letter(b)
 
 
 func _by_kills(a: Soldier, b: Soldier) -> bool:

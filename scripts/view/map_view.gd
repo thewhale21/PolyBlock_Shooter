@@ -858,7 +858,7 @@ func _add_flags() -> void:
 		var material: ShaderMaterial = Grain.material("flag")
 		cloth.material_override = material
 		pole.add_child(cloth)
-		flags.append({"point": p, "cloth": cloth, "material": material})
+		flags.append({"point": p, "pole": pole, "cloth": cloth, "material": material})
 
 
 ## A finely divided sheet, so the flag shader has something to bend.
@@ -889,6 +889,8 @@ func _process(delta: float) -> void:
 		_mend_ground()
 	for f in flags:
 		var p: CapturePoint = f["point"]
+		# No flag where there is nothing to fight for in this mode.
+		f["pole"].visible = battle.rules.mode.lists(p) or not battle.rules.mode.shows_points()
 		var color: Color = Factions.color(p.team)
 		var material: ShaderMaterial = f["material"]
 		material.set_shader_parameter("colour", color)

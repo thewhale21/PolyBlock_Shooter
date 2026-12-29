@@ -156,11 +156,16 @@ func lists(p: CapturePoint) -> bool:
 	return targets.has(p)
 
 
+## Only the targets count, so they are lettered without gaps.
+func letter(p: CapturePoint) -> String:
+	return char(65 + maxi(0, targets.find(p)))
+
+
 func label(p: CapturePoint) -> String:
 	if fuses.has(p.id):
 		return "charge: %d s" % int(maxf(0.0, float(fuses[p.id]) - rules.battle.now))
 	if in_play(p, 0):
-		return "set a charge" if rules.battle.config.player_team == attacker else "guard it"
+		return "capture it" if rules.battle.config.player_team == attacker else "guard it"
 	return ""
 
 

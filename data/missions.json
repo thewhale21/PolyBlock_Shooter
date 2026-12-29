@@ -673,7 +673,7 @@
    ]
   },
   {
-   "id": "the_pilot",
+   "id": "the_pilot", "barring": 2,
    "name": "The Pilot",
    "at": 3,
    "map": "dispersal",
@@ -780,7 +780,7 @@
    ]
   },
   {
-   "id": "three_aircraft",
+   "id": "three_aircraft", "barring": 2,
    "name": "Three Aircraft",
    "at": 6,
    "map": "dispersal",
@@ -888,7 +888,7 @@
    "in_order": true
   },
   {
-   "id": "the_relay",
+   "id": "the_relay", "barring": 2,
    "name": "The Relay",
    "at": 1,
    "map": "high_battery",
@@ -979,7 +979,7 @@
    ]
   },
   {
-   "id": "before_the_truce",
+   "id": "before_the_truce", "barring": 2,
    "name": "Before the Truce",
    "at": 3,
    "map": "high_battery",
@@ -1087,7 +1087,7 @@
    ]
   },
   {
-   "id": "the_high_battery",
+   "id": "the_high_battery", "barring": 2,
    "name": "The High Battery",
    "at": 6,
    "map": "high_battery",
@@ -1197,7 +1197,7 @@
    "in_order": true
   },
   {
-   "id": "the_quiet_street",
+   "id": "the_quiet_street", "barring": 2,
    "name": "The Quiet Street",
    "at": 1,
    "map": "weaver_street",
@@ -1371,7 +1371,7 @@
    ]
   },
   {
-   "id": "the_burning_shift",
+   "id": "the_burning_shift", "barring": 2,
    "name": "The Burning Shift",
    "at": 6,
    "map": "weaver_street",

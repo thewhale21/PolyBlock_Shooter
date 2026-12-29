@@ -168,6 +168,7 @@ func _raw_height(x: float, z: float) -> float:
 		var d: float = Vector2(x - float(hill[0]), z - float(hill[1])).length() / float(hill[2])
 		if d < 1.0:
 			h += float(hill[3]) * (1.0 - smoothstep(0.0, 1.0, d))
+	var bank: float = 1.0
 	for c in def.get("channels", []):
 		var near: float = 1.0e9
 		var line: Array = c["line"]
@@ -177,8 +178,11 @@ func _raw_height(x: float, z: float) -> float:
 			near = minf(near, Vector2(x, z).distance_to(Geometry2D.get_closest_point_to_segment(Vector2(x, z), a, b)))
 		var w: float = float(c["width"]) * 0.5
 		h = lerpf(float(c["bed"]), h, smoothstep(w, w + float(c["bank"]), near))
+		if def.has("water"):
+			bank = minf(bank, smoothstep(w, w + float(c["bank"]), near))
 	var edge: float = maxf(absf(x), absf(z)) / half
-	var rim: float = smoothstep(0.93, 1.0, edge) * float(def.get("rim", 14.0))
+	# The high ground round the edge stops at a river, or there would be a dry way round every bridge.
+	var rim: float = smoothstep(0.93, 1.0, edge) * float(def.get("rim", 14.0)) * bank
 	if def.has("coast"):
 		var shore: Dictionary = def["coast"]
 		var out: float = smoothstep(float(shore["from"]), float(shore["to"]), x)
@@ -932,6 +936,11 @@ func _mark_ground() -> void:
 			if h < water - 0.5:
 				nav.set_solid(cell, true)
 				vehicle_nav.set_solid(cell, true)
+				continue
+			if h > terrain_at(p.x, p.y) + 0.3:
+				# A bridge is as good as a road over its whole width, however far down the river bed is.
+				nav.set_cost(cell, 1.0)
+				vehicle_nav.set_cost(cell, 1.0)
 				continue
 			var slope: float = absf(terrain_at(p.x + 2.0, p.y) - h) + absf(terrain_at(p.x, p.y + 2.0) - h)
 			nav.set_cost(cell, 1.25 + slope)

@@ -324,7 +324,7 @@ func _draw() -> void:
 			continue
 		draw_circle(at, 16.0, Color(UiKit.INK, 0.92 * fade))
 		draw_arc(at, 16.0, 0.0, TAU, 32, color, 2.5)
-		_say(UiKit.heavy(), at + Vector2(0.0, 7.0), char(65 + p.id), 20, color)
+		_say(UiKit.heavy(), at + Vector2(0.0, 7.0), mode.letter(p), 20, color)
 		_say(UiKit.font(), at + Vector2(0.0, 34.0), p.title, 15, Color(UiKit.PAPER, fade))
 		if mode.shows_points():
 			_say(UiKit.font(), at + Vector2(0.0, 51.0), _holder(p, now), 13, color)
@@ -381,7 +381,7 @@ func _process(_delta: float) -> void:
 		if i > 0:
 			var p: CapturePoint = battle.rules.points[i - 1]
 			where = p.pos
-			title = "%s   %s" % [char(65 + p.id), p.title]
+			title = "%s   %s" % [battle.rules.mode.letter(p), p.title]
 			usable = _is_open(p)
 			hot = p.enemies_of(s.team) > 0
 			if hot:

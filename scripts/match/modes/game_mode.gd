@@ -12,7 +12,7 @@ const LIST: Array = [
 	{"id": "holdline", "name": "Hold the Line", "about": "The enemy attacks sector by sector. Keep them out of the last one until the time runs out."},
 	{"id": "frontline", "name": "Front Line", "about": "One front, pushed back and forth. Only the objectives beside it can be taken. Push it to the far end to win."},
 	{"id": "flashpoint", "name": "Flashpoint", "about": "One objective matters at a time, and it moves every three minutes. Hold it to wear the enemy down."},
-	{"id": "sabotage", "name": "Sabotage", "about": "Take a target to set a charge, then guard it for 45 seconds until it goes off. Destroy them all."},
+	{"id": "sabotage", "name": "Sabotage", "about": "Capture a target and a charge is set on it. Hold it for 45 seconds until it goes off. Destroy them all."},
 	{"id": "sandbox", "name": "Sandbox", "about": "An endless battle that nobody wins. Pause to place vehicles where you stand."},
 ]
 
@@ -71,6 +71,11 @@ func marks(p: CapturePoint) -> bool:
 ## Whether the row of objectives at the top of the screen includes this one.
 func lists(_p: CapturePoint) -> bool:
 	return shows_points()
+
+
+## The letter an objective goes by.
+func letter(p: CapturePoint) -> String:
+	return char(65 + p.id)
 
 
 ## A few words under an objective's marker, or "".
