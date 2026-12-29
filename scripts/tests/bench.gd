@@ -56,6 +56,11 @@ func run() -> void:
 		await rate(self, 1.5)
 		var got: float = await rate(self, 4.0)
 		text += "      %s: %d frames a second (simulation %.1f ms)\n" % [Settings.QUALITY[i]["name"], int(got), battle.cost_ai + battle.cost_shots + battle.cost_vehicles]
+	# The same view through smoke, which is the hardest thing to draw.
+	for spot in [Vector2(-4.0, 33.0), Vector2(-9.0, 30.0), Vector2(1.0, 28.0)]:
+		battle.gadgets.start_smoke(battle.map.ground(spot.x, spot.y))
+	await rate(self, 3.0)
+	text += "      %s, with three smoke grenades in front: %d frames a second\n" % [Settings.QUALITY[2]["name"], int(await rate(self, 4.0))]
 	print(text)
 	var old: String = FileAccess.get_file_as_string(FOLDER) if FileAccess.file_exists(FOLDER) else ""
 	var file: FileAccess = FileAccess.open(FOLDER, FileAccess.WRITE)

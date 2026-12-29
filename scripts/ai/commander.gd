@@ -36,6 +36,23 @@ func tick() -> void:
 			_plan(q)
 
 
+## Puts part of the side where it is needed before the battle starts: whole squads, in cover, shared out between the
+## objectives. Those left over come from the base, and take the vehicles.
+func man(places: Array, part: float) -> void:
+	if places.is_empty():
+		return
+	var count: int = int(roundf(float(squads.size()) * part))
+	for i in range(count):
+		# The last squads, since the first ones to come from the base are given the vehicles.
+		var q: Squad = squads[squads.size() - 1 - i]
+		var p: CapturePoint = places[i % places.size()]
+		q.center = p.pos
+		_assign(q, p, Squad.Order.DEFEND)
+		q.next_order = battle.now + battle.rng.randf_range(25.0, 45.0)
+		for k in range(q.members.size()):
+			battle.soldiers.place(q.members[k], q.slots[k])
+
+
 ## Every couple of minutes the commander masses most squads on one enemy objective. The two teams' timings
 ## drift apart, so the initiative swings and the front moves instead of settling into a stalemate.
 func _update_offensive() -> void:

@@ -130,6 +130,15 @@ func share(p: CapturePoint, team: int) -> float:
 	return [0.38, 0.38, 0.24][i] if i < 3 else 0.0
 
 
+func garrisons(team: int) -> Array:
+	var out: Array = []
+	if team != attacker:
+		for p in order:
+			if can_capture(p):
+				out.append(p)
+	return out
+
+
 func status() -> String:
 	return "%d of %d positions left" % [_standing().size(), rules.points.size()]
 

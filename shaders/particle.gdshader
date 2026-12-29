@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, shadows_disabled;
+render_mode cull_disabled, shadows_disabled, vertex_lighting;
 // Smoke, dust, fire, flashes and sparks on camera-facing squares.
 // INSTANCE_CUSTOM: x kind (0 smoke, 1 fire, 2 flash, 3 spark), y age 0-1, z a random number per puff. COLOR is tint and strength.
 
@@ -19,8 +19,15 @@ float noise(vec2 p) {
 void vertex() {
 	info = INSTANCE_CUSTOM;
 	tint = COLOR;
+	bool smoke = info.x < 0.5;
 	vec3 middle = MODEL_MATRIX[3].xyz;
 	float size = length(MODEL_MATRIX[0].xyz);
+	if (smoke) {
+		// A puff right in front of the eyes would cover the whole screen, which is slow and shows nothing. It thins out and goes.
+		float near = smoothstep(0.22, 0.55, length(INV_VIEW_MATRIX[3].xyz - middle) / max(size, 0.001));
+		tint.a *= near;
+		size *= step(0.01, near);
+	}
 	float turn = info.z * 6.283 + (info.x < 0.5 ? info.y * (info.z - 0.5) * 1.6 : 0.0);
 	vec2 corner = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * VERTEX.xy * size;
 	vec3 right = INV_VIEW_MATRIX[0].xyz;

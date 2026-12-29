@@ -8,7 +8,21 @@ enum Kind { SMOKE, FIRE, FLASH, SPARK }
 const MAX_TRACERS: int = 400
 const MAX_PUFFS: int = 900
 const MAX_MARKS: int = 220
+## Room kept for the smoke of grenades, on top of MAX_PUFFS.
+const MAX_CLOUD_PUFFS: int = 256
 const MAX_CASINGS: int = 40
+
+## The puffs of one smoke grenade: where, how wide and how thick. Solid out to about Gadgets.SMOKE_RADIUS.
+const CLOUD: Array = [
+	[Vector3(0.0, 0.3, 0.0), 7.0, 0.96], [Vector3(0.0, -0.2, 0.0), 5.6, 0.96],
+	[Vector3(3.80, -0.10, 0.0), 6.4, 0.96], [Vector3(2.69, 0.25, 2.69), 6.4, 0.96],
+	[Vector3(0.0, -0.10, 3.80), 6.4, 0.96], [Vector3(-2.69, 0.25, 2.69), 6.4, 0.96],
+	[Vector3(-3.80, -0.10, 0.0), 6.4, 0.96], [Vector3(-2.69, 0.25, -2.69), 6.4, 0.96],
+	[Vector3(0.0, -0.10, -3.80), 6.4, 0.96], [Vector3(2.69, 0.25, -2.69), 6.4, 0.96],
+	[Vector3(1.67, 2.0, 0.91), 5.0, 0.96], [Vector3(-1.67, 2.0, -0.91), 5.0, 0.96],
+	[Vector3(4.40, 0.20, 1.36), 3.4, 0.80], [Vector3(-1.36, 1.0, 4.40), 3.4, 0.80],
+	[Vector3(-4.40, 0.20, -1.36), 3.4, 0.80], [Vector3(1.36, 1.0, -4.40), 3.4, 0.80],
+]
 
 var battle: Battle
 var tracers: MultiMesh
@@ -48,7 +62,7 @@ func setup(owner_battle: Battle) -> void:
 	shells = _layer(shell.build(), 64, false, "")
 	var sheet: QuadMesh = QuadMesh.new()
 	sheet.size = Vector2(1.0, 1.0)
-	puff_mesh = _layer(sheet, MAX_PUFFS, true, "particle")
+	puff_mesh = _layer(sheet, MAX_PUFFS + MAX_CLOUD_PUFFS, true, "particle")
 	var flat: PlaneMesh = PlaneMesh.new()
 	flat.size = Vector2(1.0, 1.0)
 	marks = _layer(flat, MAX_MARKS, true, "mark")
@@ -363,13 +377,6 @@ func _smoke(delta: float) -> void:
 	if smoke_wait > 0.0:
 		return
 	smoke_wait = 0.12
-	for c in battle.gadgets.clouds:
-		var left: float = c["until"] - battle.now
-		if c["pos"].distance_to(battle.focus) < 260.0 and left > 2.0:
-			var grown: float = Gadgets.SMOKE_RADIUS * clampf((battle.now - c["since"]) / 2.0, 0.15, 1.0)
-			for i in range(4):
-				var d: Vector3 = _spray(1.0, 0.5) * grown * 0.62
-				puff(Kind.SMOKE, c["pos"] + d, d * 0.10, randf_range(2.4, 3.4), 2.6, 5.2, Color(0.86, 0.87, 0.88, 0.95), -0.05, 0.8)
 	# Mines lie flat; sensors and the beacon use the same casing stood on end.
 	var laid: Array = []
 	for m in battle.gadgets.mines:
@@ -451,7 +458,7 @@ func _process(delta: float) -> void:
 		l["left"] -= delta
 		l["node"].light_energy = l["power"] * maxf(0.0, l["left"] / l["life"])
 		l["node"].visible = l["left"] > 0.0
-	var i: int = 0
+	var i: int = _draw_clouds()
 	var alive: Array = []
 	for p in puffs:
 		p["age"] += delta
@@ -476,6 +483,30 @@ func _process(delta: float) -> void:
 		i += 1
 	puff_mesh.visible_instance_count = i
 	puffs = alive
+
+
+## The smoke of grenades: a few large puffs each that stay where they are and turn slowly. See-through sheets on top of each
+## other are the dearest thing there is to draw, so there are only as many as it takes to hide somebody. Returns how many.
+func _draw_clouds() -> int:
+	var n: int = 0
+	for c in battle.gadgets.clouds:
+		var middle: Vector3 = c["pos"]
+		if middle.distance_to(battle.focus) > 260.0:
+			continue
+		var age: float = battle.now - c["since"]
+		var grown: float = clampf(age / 2.0, 0.12, 1.0)
+		var strength: float = clampf((c["until"] - battle.now) / 1.5, 0.0, 1.0)
+		for k in range(CLOUD.size()):
+			if n >= MAX_CLOUD_PUFFS:
+				return n
+			var part: Array = CLOUD[k]
+			var sway: Vector3 = Vector3(sin(age * 0.5 + float(k)), 0.4 * sin(age * 0.7 + float(k) * 2.0), cos(age * 0.45 + float(k))) * 0.22
+			var size: float = part[1] * lerpf(0.3, 1.0, grown)
+			puff_mesh.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(size, size, size)), middle + part[0] * grown + sway))
+			puff_mesh.set_instance_color(n, Color(0.86, 0.87, 0.88, part[2] * strength))
+			puff_mesh.set_instance_custom_data(n, Color(0.0, age / 20.0, fposmod(float(k) * 0.618 + middle.x * 0.37, 1.0), 0.0))
+			n += 1
+	return n
 
 
 func _draw_brass(delta: float) -> void:

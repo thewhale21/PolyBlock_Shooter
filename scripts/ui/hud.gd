@@ -222,6 +222,12 @@ func _prompt(y: float, key: String, words: String, tint: Color = PAPER) -> void:
 func _draw() -> void:
 	if battle == null or battle.rules == null:
 		return
+	if player != null and player.is_active():
+		# Inside smoke, one sheet over the whole view does what dozens of puffs in front of the eyes would.
+		var haze: float = battle.gadgets.haze_at(player.camera.global_position)
+		if haze > 0.0:
+			var tone: float = [0.76, 0.52, 0.13][battle.config.hour]
+			draw_rect(Rect2(Vector2.ZERO, size), Color(tone, tone, tone * 1.02, 0.94 * haze))
 	if battle.rules.mode is RaidMode:
 		_draw_orders()
 	else:

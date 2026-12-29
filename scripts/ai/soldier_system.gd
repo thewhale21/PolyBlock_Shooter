@@ -316,6 +316,13 @@ func _respawn_ai(s: Soldier) -> void:
 	spawn(s, spawn_position(s.team, near_to))
 
 
+## Starts somebody off with their usual kit in a chosen place.
+func place(s: Soldier, where: Vector3) -> void:
+	battle.hunters.rearm(s)
+	give_kit(s, [s.role_weapon, s.role_second], s.role_grenades)
+	spawn(s, where)
+
+
 ## Spawning clears the claim, so it is put back afterwards.
 func spawn_into_claim(s: Soldier) -> void:
 	var v: Vehicle = s.board

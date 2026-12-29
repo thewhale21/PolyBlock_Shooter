@@ -256,6 +256,16 @@ func smoke_between(from: Vector3, to: Vector3) -> bool:
 	return false
 
 
+## How deep in smoke somewhere is, from 0 outside to 1. Used to cover the view of whoever stands in it.
+func haze_at(where: Vector3) -> float:
+	var most: float = 0.0
+	for c in clouds:
+		var size: float = SMOKE_RADIUS * clampf((battle.now - c["since"]) / 2.0, 0.05, 1.0)
+		var deep: float = smoothstep(0.0, 0.35, 1.0 - where.distance_to(c["pos"]) / size)
+		most = maxf(most, deep * clampf((c["until"] - battle.now) / 1.5, 0.0, 1.0))
+	return most
+
+
 func _worn_vehicle(s: Soldier) -> Vehicle:
 	for v in battle.vehicles.all:
 		if v.alive and v.team == s.team and v.health < v.def.health * 0.99 and v.covers(s.pos, 3.0):

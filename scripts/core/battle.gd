@@ -92,6 +92,8 @@ func start(battle_config: BattleConfig) -> void:
 	_ray.collision_mask = WORLD_LAYER
 	if remote == null:
 		rules.mode.begin()
+		var other: int = 1 - config.player_team
+		commanders[other].man(rules.mode.garrisons(other), config.garrison)
 
 
 func _first_squad() -> Squad:

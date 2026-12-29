@@ -579,6 +579,7 @@ func config_for(id: String) -> BattleConfig:
 	c.time_limit = float(mission["minutes"]) * 60.0
 	c.capture_pace = mission["pace"]
 	c.regroup = 50.0
+	c.garrison = 0.0 if defending else (0.4 if even else 0.7)
 	c.hour = int(t.get("hour", 0))
 	c.weather = int(t.get("weather", 0))
 	c.perks = perks.duplicate()

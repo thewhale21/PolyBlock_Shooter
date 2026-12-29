@@ -135,6 +135,15 @@ func share(p: CapturePoint, team: int) -> float:
 	return 1.0 / float(mini(DefenceMode.OPEN, targets.size() - blown.size()))
 
 
+func garrisons(team: int) -> Array:
+	var out: Array = []
+	if team != attacker:
+		for p in targets:
+			if can_capture(p):
+				out.append(p)
+	return out
+
+
 func can_capture(p: CapturePoint) -> bool:
 	return in_play(p, 0)
 

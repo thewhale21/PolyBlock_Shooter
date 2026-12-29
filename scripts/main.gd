@@ -278,6 +278,7 @@ func _on_trained() -> void:
 
 func start_battle(config: BattleConfig) -> void:
 	get_tree().paused = false
+	config.settle(online != null)
 	if online != null:
 		if config.fleets.is_empty():
 			last_config = config

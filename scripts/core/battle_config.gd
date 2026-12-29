@@ -24,6 +24,8 @@ const TEMPERS: Array = [
 	{"name": "All-out assault", "mix": [25, 15, 5, 0, 55, 0]},
 	{"name": "My own mix", "mix": []},
 ]
+## What a single battle has unless told otherwise. More of the small ones than the big: soldiers decide it.
+const LIGHT: Array = ["car", "truck", "launch", "apc"]
 const CREWS: Array = ["Mixed", "By the book", "Careful", "Reckless"]
 
 var mode: String = "conquest"
@@ -31,19 +33,19 @@ var map_path: String = "res://data/maps/harrow_valley.json"
 ## The map whose colours, trees and light this one borrows, by file name; empty for its own.
 var dress: String = ""
 ## Soldiers on each side; the two can differ.
-var soldiers: Array = [48, 48]
+var soldiers: Array = [44, 44]
 var squad_size: int = 6
 var difficulty: int = 1
 ## Accuracy of AI on the player's side and against it, as a percentage of what the skill level gives.
-var ai_aim: Array = [100, 100]
+var ai_aim: Array = [100, 95]
 ## Shares of each style of play, see TEMPERS, and how vehicle crews behave, as an index into CREWS.
 var ai_mix: Array = [40, 19, 10, 9, 13, 9]
 var crews: int = 0
-var tickets: int = 400
-var time_limit: float = 1200.0
+var tickets: int = 420
+var time_limit: float = 2100.0
 var respawn_delay: float = 8.0
 ## How many of the map's objectives are used, in the order the map lists them.
-var objectives: int = 5
+var objectives: int = 7
 ## Which factions fight, as indexes into the faction list.
 var factions: Array = [0, 1]
 ## Vehicle types that appear, by id. Anything missing is switched on.
@@ -59,6 +61,8 @@ var capture_pace: float = 1.0
 var regroup: float = 0.0
 ## Sectors, or objectives in an assault, that the attackers already hold. Used by the campaign.
 var foothold: int = 0
+## The share of the enemy that starts at the objectives nearest the other side instead of at its base.
+var garrison: float = 0.0
 ## What is at stake, shown at the start of a campaign battle: a title and a sentence.
 var briefing: Array = []
 ## How much more slowly defenders come back at their last objective: 1 in full, 0 not at all.
@@ -85,6 +89,65 @@ var rng_seed: int = 0
 
 func level() -> Dictionary:
 	return DIFFICULTY[difficulty]
+
+
+## A single battle as it is first offered.
+static func quick() -> BattleConfig:
+	var c: BattleConfig = BattleConfig.new()
+	c.take_fleet(0)
+	return c
+
+
+## Which vehicles there are: 0 the light ones, 1 all of them, 2 none.
+func take_fleet(which: int) -> void:
+	vehicles = {}
+	for d in DataLoader.collect("vehicles.json", "vehicles", "id"):
+		if which == 2 or which == 0 and not LIGHT.has(str(d["id"])):
+			vehicles[str(d["id"])] = false
+
+
+## Which of those it is now, or 3 for a choice of the player's own.
+func fleet_kind() -> int:
+	var light: bool = true
+	var every: bool = true
+	var none: bool = true
+	for d in DataLoader.collect("vehicles.json", "vehicles", "id"):
+		var on: bool = has_vehicle(str(d["id"]))
+		light = light and on == LIGHT.has(str(d["id"]))
+		every = every and on
+		none = none and not on
+	return 0 if light else (1 if every else (2 if none else 3))
+
+
+## How a mode is usually fought, with the campaign's figures: "tickets", "minutes" and "pace".
+static func usual(way: String) -> Dictionary:
+	for id in Campaign.MISSIONS:
+		if Campaign.MISSIONS[id]["mode"] == way:
+			return Campaign.MISSIONS[id]
+	return {"tickets": 420, "minutes": 30.0, "pace": 1.0}
+
+
+## Gives a single battle the balance of a campaign battle: ground changes hands as slowly, defenders have time to fall back, and
+## the attackers get what an attack costs. `shared` is for battles with people on both sides, where neither gets a head start.
+func settle(shared: bool) -> void:
+	if mode == "sandbox" or mode == "raid" or not fleets.is_empty():
+		return
+	capture_pace = float(usual(mode)["pace"])
+	regroup = 50.0
+	last_stand_ease = 0.7
+	garrison = 0.7 if mode == "breakthrough" or mode == "assault" or mode == "sabotage" else 0.0
+	var ours: float = 1.0
+	var theirs: float = 1.0 if shared else 1.15
+	if mode == "breakthrough" or mode == "assault":
+		ours = 1.35
+		theirs = 1.15
+	elif mode == "sabotage":
+		capture_pace *= 0.8
+		ours = 1.1
+		theirs = 1.15
+	elif mode == "holdline" or mode == "defence":
+		theirs = 2.0
+	ticket_share = [ours, theirs] if player_team == 0 else [theirs, ours]
 
 
 ## The preset that matches the current mix, or the last entry when it is the player's own.

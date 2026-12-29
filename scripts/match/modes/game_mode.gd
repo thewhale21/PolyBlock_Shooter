@@ -153,6 +153,26 @@ func begin() -> void:
 	pass
 
 
+## Where a side that is waiting for the other has its soldiers when the battle starts: the two objectives nearest the other
+## side that are worth holding, though not on its doorstep.
+func garrisons(team: int) -> Array:
+	var from: Vector3 = rules.battle.base_position(1 - team)
+	var rows: Array = []
+	for p in rules.points:
+		var gap: float = Squad.flat_distance(p.pos, from)
+		if shows_points() and in_play(p, team) and p.team != 1 - team and gap > 80.0:
+			rows.append([gap, p])
+	rows.sort_custom(_closer)
+	var out: Array = []
+	for row in rows.slice(0, 2):
+		out.append(row[1])
+	return out
+
+
+func _closer(a: Array, b: Array) -> bool:
+	return a[0] < b[0]
+
+
 func squad_size(_team: int) -> int:
 	return rules.battle.config.squad_size
 

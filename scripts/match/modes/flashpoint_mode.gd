@@ -84,7 +84,8 @@ func label(p: CapturePoint) -> String:
 ## Reinforcements arrive wherever their own side is gathered and safe, as well as at the objective once it is theirs.
 ## Not at the one the fight has just left, however many of them are still standing about there.
 func is_friendly(p: CapturePoint, team: int) -> bool:
-	return p != last and p.enemies_of(team) == 0 and (p.team == team or p.counts[team] >= 3)
+	# Not in the first moments, or a whole side could start where a few of it are posted.
+	return p != last and p.enemies_of(team) == 0 and (p.team == team or p.counts[team] >= 3 and rules.battle.now > 10.0)
 
 
 func can_start(p: CapturePoint, team: int) -> bool:

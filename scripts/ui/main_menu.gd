@@ -21,7 +21,7 @@ const RAIL: float = 330.0
 ## How wide the front page is beside the list.
 const WIDE: float = 960.0
 
-var config: BattleConfig = BattleConfig.new()
+var config: BattleConfig = BattleConfig.quick()
 var maps: Array = []
 ## The campaign as it stands, for the map on the front page.
 var war: Campaign = null
@@ -33,6 +33,8 @@ var status: Label
 var name_box: LineEdit
 var saved: OptionButton
 var objectives: HSlider
+var tickets: HSlider
+var minutes: HSlider
 var pages: Array[Control] = []
 ## The panels beside the list, the buttons of the list and the pages of the battle panel.
 var views: Dictionary = {}
@@ -385,15 +387,20 @@ func _battle_page(box: Control) -> void:
 	for w in BattleConfig.WEATHERS:
 		skies.append(w["name"])
 	UiKit.choice(box, "Weather", skies, config.weather, _set_weather)
+	var kinds: Array = ["Light: cars, trucks, carriers and boats", "All, with tanks and aircraft", "None"]
+	var kind: int = config.fleet_kind()
+	if kind == 3:
+		kinds.append("Your own choice, under Forces")
+	UiKit.choice(box, "Vehicles", kinds, kind, _set_fleet)
 
 
 func _rules_page(box: Control) -> void:
 	objectives = UiKit.slider(box, "Objectives", 1, 7, 1, config.objectives, _set_objectives)
-	UiKit.slider(box, "Reinforcements each", 50, 1000, 50, config.tickets, _set_tickets)
-	UiKit.slider(box, "Time limit (minutes)", 5, 60, 5, int(config.time_limit / 60.0), _set_time)
+	tickets = UiKit.slider(box, "Reinforcements", 50, 1000, 10, config.tickets, _set_tickets)
+	minutes = UiKit.slider(box, "Time limit (minutes)", 5, 60, 1, int(config.time_limit / 60.0), _set_time)
 	UiKit.slider(box, "Wait after dying (seconds)", 0, 20, 1, int(config.respawn_delay), _set_respawn)
 	UiKit.check(box, "You cannot be hurt", config.invincible, _set_invincible)
-	_note(box).text = "Every soldier lost costs that side one reinforcement. In most modes, the side that runs out loses."
+	_note(box).text = "Every soldier lost costs that side one reinforcement. In most modes, the side that runs out loses. The side that attacks gets more to start with."
 
 
 func _forces_page(box: Control) -> void:
@@ -525,7 +532,14 @@ func _set_map(i: int) -> void:
 
 
 func _set_mode(i: int) -> void:
+	# Figures that nobody has touched follow the mode.
+	var before: Dictionary = BattleConfig.usual(config.mode)
 	config.mode = GameMode.LIST[i]["id"]
+	var usual: Dictionary = BattleConfig.usual(config.mode)
+	if config.tickets == int(before["tickets"]):
+		tickets.value = float(usual["tickets"])
+	if is_equal_approx(config.time_limit, float(before["minutes"]) * 60.0):
+		minutes.value = float(usual["minutes"])
 	for k in range(mode_buttons.size()):
 		UiKit.choose(mode_buttons[k], k == i)
 	about_mode.text = GameMode.LIST[i]["about"]
@@ -600,6 +614,13 @@ func _set_team(v: int) -> void:
 
 func _set_invincible(on: bool) -> void:
 	config.invincible = on
+
+
+func _set_fleet(kind: int) -> void:
+	if kind < 3:
+		config.take_fleet(kind)
+		# So that the ticks under Forces agree.
+		_build.call_deferred()
 
 
 func _set_vehicle(on: bool, id: String) -> void:

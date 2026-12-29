@@ -142,6 +142,7 @@ static func setup(entry: Dictionary, options: Dictionary, maps: Array) -> Battle
 		c.vehicles[id.strip_edges()] = false
 	for id in str(options["no_weapons"]).split(",", false):
 		c.ai_weapons[id.strip_edges()] = false
+	c.settle(true)
 	# Read back as if it had been sent, which checks every value.
 	return Wire.setup_in(Wire.setup_out(c))
 
